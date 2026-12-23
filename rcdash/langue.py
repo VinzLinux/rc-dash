@@ -72,6 +72,11 @@ EN = {
     "OutGauge envoyé à RC Dash (port %d) ; copie : cfg.txt.avant-rc-dash":
         "OutGauge sent to RC Dash (port %d); backup: cfg.txt.avant-rc-dash",
     "cfg.txt : ERREUR %s": "cfg.txt: ERROR %s",
+    "OutGauge servait déjà au port %d : RC Dash le lui renvoie, l'autre programme continue de marcher":
+        "OutGauge was already used on port %d: RC Dash forwards it there, the other program keeps working",
+    "OutGauge pris par un autre programme (port %d) : clic droit > Configurer LFS":
+        "OutGauge used by another program (port %d): right-click > Set up LFS",
+    "OutGauge : rien reçu de LFS : clic droit > Configurer LFS": "OutGauge: nothing from LFS: right-click > Set up LFS",
 }
 
 

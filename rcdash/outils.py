@@ -54,8 +54,10 @@ def _remplacer(lignes, cle, valeur):
     lignes.append(f"{cle} {valeur}")
 
 
-def regler_lfs(dossier, port_insim, port_outgauge, lfs_lance):
+def regler_lfs(dossier, port_insim, port_outgauge, lfs_lance, relais=None):
     """autoexec.lfs ouvre InSim au démarrage ; cfg.txt envoie OutGauge à RC Dash.
+    relais : liste « relais_outgauge » des réglages ; si OutGauge servait déjà un autre programme
+    (LFS Companion, SimHub…), son port y est ajouté : RC Dash lui renvoie les données (24/12).
     Renvoie un texte de compte rendu."""
     fait = []
     script = os.path.join(dossier, "data", "script", "autoexec.lfs")
@@ -79,8 +81,18 @@ def regler_lfs(dossier, port_insim, port_outgauge, lfs_lance):
             ancien = next((l for l in lignes if l.startswith("OutGauge Port")), None)
             mode = next((l for l in lignes if l.startswith("OutGauge Mode")), "")
             if ancien and not mode.endswith(" 0") and ancien.split()[-1] != str(port_outgauge):
-                fait.append(tr("ATTENTION : OutGauge servait déjà (%s) ; ajoutez ce port dans « relais_outgauge » "
-                               "de reglages.json pour que l'autre programme le reçoive encore") % ancien)
+                try:
+                    vieux = int(ancien.split()[-1])
+                except ValueError:
+                    vieux = 0
+                if relais is not None and vieux:
+                    if vieux not in [int(x) for x in relais]:
+                        relais.append(vieux)
+                    fait.append(tr("OutGauge servait déjà au port %d : RC Dash le lui renvoie, "
+                                   "l'autre programme continue de marcher") % vieux)
+                else:
+                    fait.append(tr("ATTENTION : OutGauge servait déjà (%s) ; ajoutez ce port dans « relais_outgauge » "
+                                   "de reglages.json pour que l'autre programme le reçoive encore") % ancien)
             if not os.path.exists(cfg + ".avant-rc-dash"):     # copie de l'original, une seule fois
                 open(cfg + ".avant-rc-dash", "w", encoding="latin-1").write("\n".join(lignes) + "\n")
             for cle, val in (("OutGauge Mode", 2), ("OutGauge Delay", 1), ("OutGauge IP", "127.0.0.1"),
@@ -117,7 +129,10 @@ def configurer_lfs(tableau, message):
     if not os.path.exists(os.path.join(dossier, "LFS.exe")):
         message(tr("LFS.exe n'est pas dans ce dossier."))
         return
-    r = regler_lfs(dossier, tableau.R["insim_port"], tableau.R["outgauge_port"], lfs_lance())
+    r = regler_lfs(dossier, tableau.R["insim_port"], tableau.R["outgauge_port"], lfs_lance(),
+                   tableau.R["relais_outgauge"])
+    tableau.R["dossier_lfs"] = dossier
+    tableau.sauver()
     message(r)
 
 

@@ -440,4 +440,8 @@ def configurer_lfs(tableau, message):
     if not os.path.exists(os.path.join(dossier, "LFS.exe")):
         message(tr("LFS.exe n'est pas dans ce dossier."))
         return
-    message(outils.regler_lfs(dossier, tableau.R["insim_port"], tableau.R["outgauge_port"], lfs_lance()))
+    r = outils.regler_lfs(dossier, tableau.R["insim_port"], tableau.R["outgauge_port"], lfs_lance(),
+                          tableau.R["relais_outgauge"])
+    tableau.R["dossier_lfs"] = dossier
+    tableau.sauver()
+    message(r)

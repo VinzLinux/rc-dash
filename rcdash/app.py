@@ -73,6 +73,7 @@ DEFAUT = {
     "rupteurs": {},                 # régime maxi appris par voiture
     "barre_zone": None,             # zones de lecture forcées [x, y, l, h] (None = calcul auto)
     "lieu_zone": None,
+    "dossier_lfs": None,            # dossier de LFS (choisi dans « Configurer LFS »)
 }
 
 ISS_GAME = 1
@@ -108,6 +109,8 @@ class Tableau:
         self.vitesse = 0.0
         self.og = None                  # (heure, données brutes)
         self.og_vu = 0.0
+        self.og_conflit = None          # port OutGauge de cfg.txt pris par un autre programme
+        self.demarrage = time.monotonic()
         self.any_depuis = None
         self.tete = "off"               # phares commandés par RC Dash : off / side / low / high
         self.ffog = self.rfog = False
@@ -253,6 +256,11 @@ class Tableau:
     # ---------- OutGauge ----------
 
     def boucle_outgauge(self):
+        """OutGauge arrive par jusqu'à trois chemins (24/12) :
+        1. le port réglé (30000) ; 2. le port écrit dans cfg.txt de LFS s'il est libre ;
+        3. demandé à LFS par InSim (SMALL_SSG), quand cfg.txt n'a pas d'OutGauge."""
+        threading.Thread(target=self.boucle_ssg, daemon=True).start()
+        threading.Thread(target=self.surveiller_cfg_lfs, daemon=True).start()
         u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         while True:
             try:
@@ -260,6 +268,9 @@ class Tableau:
                 break
             except OSError:
                 time.sleep(5)
+        self.ecouter_outgauge(u)
+
+    def ecouter_outgauge(self, u):
         relais = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         while True:
             try:
@@ -281,6 +292,95 @@ class Tableau:
                 self.any_depuis = self.any_depuis or time.monotonic()
             else:
                 self.any_depuis = None
+
+    def boucle_ssg(self):
+        """2e connexion InSim (LFS en accepte 8) qui demande OutGauge : rien à régler dans cfg.txt.
+        LFS l'ignore si OutGauge est déjà réglé dans cfg.txt (vérifié le 24/12)."""
+        u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        u.bind(("127.0.0.1", 0))
+        threading.Thread(target=self.ecouter_outgauge, args=(u,), daemon=True).start()
+        port = u.getsockname()[1]
+        while True:
+            try:
+                s = socket.create_connection(("127.0.0.1", self.R["insim_port"]), timeout=3)
+            except OSError:
+                time.sleep(5)
+                continue
+            try:
+                isi = struct.pack("<HHBBH16s16s", port, 0, 9, 0, 0, b"", b"RC Dash OG")
+                s.sendall(paquet(1, isi, reqi=1))
+                s.sendall(bytes([2, 4, 0, 2]) + struct.pack("<I", 10))     # IS_SMALL SMALL_SSG
+                s.settimeout(40)
+                while True:
+                    p = s.recv(4096)
+                    if not p:
+                        break
+                    if b"\x01\x03\x00\x00" in p:                         # TINY_NONE : maintien
+                        s.sendall(bytes([1, 3, 0, 0]))
+            except OSError:
+                pass
+            try:
+                s.close()
+            except OSError:
+                pass
+            time.sleep(5)
+
+    def dossier_lfs(self):
+        """Dossier de LFS : celui choisi dans « Configurer LFS », sinon (Linux) celui du LFS.exe lancé."""
+        d = self.R.get("dossier_lfs")
+        if d and os.path.exists(os.path.join(d, "cfg.txt")):
+            return d
+        if WINDOWS:
+            return None
+        try:
+            for pid in os.listdir("/proc"):
+                if not pid.isdigit():
+                    continue
+                try:
+                    args = open(f"/proc/{pid}/cmdline", "rb").read().split(b"\0")
+                except OSError:
+                    continue
+                for a in args:
+                    a = a.decode(errors="replace")
+                    if a.lower().endswith("lfs.exe") and os.path.isabs(a):
+                        d = os.path.dirname(a)
+                        if os.path.exists(os.path.join(d, "cfg.txt")):
+                            return d
+        except OSError:
+            pass
+        return None
+
+    def surveiller_cfg_lfs(self):
+        """Toutes les 15 s : port OutGauge de cfg.txt. Libre → RC Dash l'écoute aussi ;
+        pris par un autre programme → message sur le tableau de bord."""
+        ecoutes = set()
+        while True:
+            self.og_conflit = None
+            d = self.dossier_lfs()
+            if d:
+                try:
+                    cfg = {}
+                    for ligne in open(os.path.join(d, "cfg.txt"), encoding="latin-1"):
+                        if ligne.startswith("OutGauge "):
+                            mots = ligne.split()
+                            if len(mots) >= 3:
+                                cfg[mots[1]] = mots[2]
+                    port = int(cfg.get("Port", 0))
+                    if (cfg.get("Mode", "0") != "0" and port and cfg.get("IP", "127.0.0.1") in ("127.0.0.1", "localhost")
+                            and port != self.R["outgauge_port"] and port not in ecoutes):
+                        u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                        try:
+                            u.bind(("127.0.0.1", port))
+                            ecoutes.add(port)
+                            print("OutGauge : port de cfg.txt écouté aussi :", port, flush=True)
+                            threading.Thread(target=self.ecouter_outgauge, args=(u,), daemon=True).start()
+                        except OSError:
+                            u.close()
+                            if port not in [int(x) for x in self.R["relais_outgauge"]]:
+                                self.og_conflit = port
+                except (OSError, ValueError):
+                    pass
+            time.sleep(15)
 
     def outgauge(self):
         """(voiture, tr/min, essence %, dispo, montres) ou None si rien depuis 1 s"""
@@ -451,6 +551,15 @@ class Tableau:
                                 fill=_rgba(fond, alpha), outline=_rgba(bord, 255) if bord else None,
                                 width=S(2) if bord else 0)
 
+        # OutGauge absent alors qu'on roule sur RC : dire quoi faire
+        if not og and self.actif() and time.monotonic() - self.demarrage > 10:
+            boite(x0, 0, ecr_w, barre_h, 6, "#000000")
+            if self.og_conflit:
+                texte = tr("OutGauge pris par un autre programme (port %d) : clic droit > Configurer LFS") % self.og_conflit
+            else:
+                texte = tr("OutGauge : rien reçu de LFS : clic droit > Configurer LFS")
+            d.text((S(x0 + ecr_w / 2), S(barre_h / 2)), texte, font=self.police(S(10.5)),
+                   fill="#ffb000", anchor="mm")
         # barre de régime
         if og:
             boite(x0, 0, ecr_w, barre_h, 6, "#000000")
