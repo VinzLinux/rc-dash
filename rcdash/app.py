@@ -18,6 +18,7 @@ import threading
 import time
 
 WINDOWS = sys.platform == "win32"
+VERSION = "1.3.3"
 
 
 def dossier_programme():
@@ -284,6 +285,8 @@ class Tableau:
             except OSError:
                 # port pris par un autre programme (LFS Companion de Kriss écoute 30000, 24/12) :
                 # « Configurer LFS » choisira un autre port pour RC Dash et renverra OutGauge à l'autre
+                if self.port_occupe != port:
+                    print("OutGauge : port", port, "déjà pris par un autre programme", flush=True)
                 self.port_occupe = port
                 time.sleep(3)
         self.port_occupe = None
@@ -293,12 +296,16 @@ class Tableau:
 
     def ecouter_outgauge(self, u):
         relais = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        premier = True
         while True:
             try:
                 data = u.recv(256)
             except OSError:
                 time.sleep(1)
                 continue
+            if premier:
+                premier = False
+                print("OutGauge : données reçues sur le port", u.getsockname()[1], flush=True)
             for port in self.R["relais_outgauge"]:
                 try:
                     relais.sendto(data, ("127.0.0.1", int(port)))
@@ -331,6 +338,7 @@ class Tableau:
                 isi = struct.pack("<HHBBH16s16s", port, 0, 9, 0, 0, b"", b"RC Dash OG")
                 s.sendall(paquet(1, isi, reqi=1))
                 s.sendall(bytes([2, 4, 0, 2]) + struct.pack("<I", 10))     # IS_SMALL SMALL_SSG
+                print("OutGauge : demandé à LFS par InSim (réponse attendue sur le port %d)" % port, flush=True)
                 s.settimeout(40)
                 while True:
                     p = s.recv(4096)
@@ -410,6 +418,9 @@ class Tableau:
         while True:
             self.og_conflit = None
             d = self.dossier_lfs()
+            if not d and not getattr(self, "dossier_absent_dit", False):
+                self.dossier_absent_dit = True
+                print("cfg.txt de LFS : dossier de LFS pas trouvé", flush=True)
             if d:
                 try:
                     cfg = {}
@@ -419,6 +430,9 @@ class Tableau:
                             if len(mots) >= 3:
                                 cfg[mots[1]] = mots[2]
                     port = int(cfg.get("Port", 0))
+                    if cfg != getattr(self, "cfg_vu", None):
+                        self.cfg_vu = cfg
+                        print("cfg.txt de LFS :", d, "· OutGauge", cfg, flush=True)
                     if (cfg.get("Mode", "0") != "0" and port and cfg.get("IP", "127.0.0.1") in ("127.0.0.1", "localhost")
                             and port != self.R["outgauge_port"] and port not in ecoutes):
                         u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)

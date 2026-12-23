@@ -116,6 +116,10 @@ def main():
 
 def main_linux():
     from rcdash import fenetre_gtk as fg
+    from rcdash.app import VERSION
+    if "--version" in sys.argv:
+        print("RC Dash", VERSION)
+        return
     if "--basculer" in sys.argv or "--quitter" in sys.argv:
         if not fg.envoyer_instance("quitter" if "--quitter" in sys.argv else "basculer"):
             langue.choisir(langue.langue_systeme())
@@ -131,7 +135,7 @@ def main_linux():
     from rcdash.app import DONNEES
     import signal
     t = Tableau()
-    print("fenêtre :", mode, "· écran du jeu :", t.ecran, flush=True)
+    print("RC Dash", VERSION, "· fenêtre :", mode, "· écran du jeu :", t.ecran, flush=True)
     capture_linux.preparer(DONNEES, t.ecran, t.ecran_du_partage)
     f = None
     f = fg.Fenetre(t, lambda: actions(t, f))
