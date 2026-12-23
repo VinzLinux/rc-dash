@@ -1,0 +1,73 @@
+RC DASH — tableau de bord Reality Cruise pour Live for Speed
+=============================================================
+
+Un tableau de bord qui s'affiche par-dessus LFS quand vous roulez sur le serveur
+[RC] Reality Cruise :
+  - argent total (banque + sur vous), objectif et barre de progression
+  - bonus en cours (S ou L, niveau, km), heure du jeu (soleil / lune)
+  - vitesse, rapport, panneau de limitation + nom du lieu (vitesse en rouge si trop vite)
+  - ODO, temps en ligne, essence
+  - barre de régime, jauge d'essence (tout clignote en jaune sous 5 %)
+  - témoins : clignotants, codes, pleins phares, feux de position, antibrouillards,
+    moteur coupé (rouge) / moteur abîmé (intérieur jaune), frein à main
+  - phares auto : codes allumés la nuit (19:00 → 07:00, heure du jeu)
+  - phares éteints quand on coupe le moteur
+Caché automatiquement au garage, sur les autres serveurs et quand LFS est fermé.
+
+
+1. INSTALLATION
+---------------
+Décompressez le dossier « RC Dash » où vous voulez (Bureau, Documents…) et lancez
+« RC Dash.exe ». Rien à installer.
+(Windows peut afficher « Windows a protégé votre ordinateur » : cliquez sur
+« Informations complémentaires » puis « Exécuter quand même ».)
+
+
+2. RÉGLER LFS (une seule fois)
+------------------------------
+LFS FERMÉ, lancez RC Dash : un rectangle « RC DASH » apparaît en bas de l'écran.
+Clic droit dessus → « Configurer LFS (InSim + OutGauge)… » → choisissez le dossier
+de LFS (celui qui contient LFS.exe, souvent C:\LFS).
+RC Dash règle alors LFS pour lui envoyer les infos (une copie de l'ancien réglage
+est gardée : cfg.txt.avant-rc-dash).
+
+À la main, si vous préférez :
+  - dans LFS, tapez   /insim 29999   (à refaire à chaque lancement, ou ajoutez cette
+    ligne dans LFS\data\script\autoexec.lfs)
+  - LFS fermé, dans LFS\cfg.txt :  OutGauge Mode 2 / OutGauge Delay 1 /
+    OutGauge IP 127.0.0.1 / OutGauge Port 30000
+
+IMPORTANT : LFS doit être en mode FENÊTRÉ ou PLEIN ÉCRAN FENÊTRÉ (sans bordure),
+sinon le tableau de bord ne peut pas s'afficher par-dessus le jeu.
+
+
+3. UTILISATION
+--------------
+Déverrouillé (au départ) :
+  - glissez le tableau de bord avec la souris pour le placer où vous voulez
+  - molette = plus grand / plus petit
+  - clic droit = menu
+Ctrl + Alt + D = VERROUILLER : les clics passent au jeu et le tableau de bord ne
+s'affiche que sur RC, au volant. Refaites Ctrl + Alt + D pour le déplacer à nouveau.
+
+Argent : clic droit → « Banque et objectif… » pour entrer l'argent que vous avez en
+banque et votre objectif (ex. 265 000 € pour une FZR). Ensuite, la banque suit toute
+seule les dépôts, retraits et intérêts annoncés par le serveur. L'argent sur vous est
+lu directement dans la barre du serveur.
+
+
+4. SI ÇA NE MARCHE PAS
+----------------------
+- « LFS : en attente » : InSim n'est pas ouvert, tapez /insim 29999 dans LFS.
+- Pas de vitesse / régime / essence : OutGauge n'est pas réglé (voir point 2).
+- Argent, bonus, ODO ou limitation vides : RC Dash lit la barre du serveur en haut de
+  l'écran. Clic droit → « Enregistrer les zones lues (dépannage) » et envoyez les
+  images du dossier qui s'ouvre à Vinz. LFS doit être sur votre écran PRINCIPAL.
+- Vous utilisez déjà OutGauge (SimHub, autre programme) : dans
+  %APPDATA%\RC-Dash\reglages.json, mettez le port de cet autre programme dans
+  "relais_outgauge", ex. "relais_outgauge": [30001], et réglez l'autre programme sur
+  ce port. RC Dash lui renverra tout.
+- Journal des erreurs : %APPDATA%\RC-Dash\journal.txt
+
+Réglages et argent : dossier %APPDATA%\RC-Dash
+Lecture du texte à l'écran : Tesseract OCR (Apache 2.0), polices Noto (OFL).

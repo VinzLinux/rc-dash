@@ -1,0 +1,5 @@
+build/
+dist/
+tesseract/
+__pycache__/
+*.pyc

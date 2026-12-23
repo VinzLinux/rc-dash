@@ -1,0 +1,500 @@
+"""RC Dash : tableau de bord Reality Cruise par-dessus Live for Speed (Windows / Linux).
+
+Version « copains » de l'écran en jeu de Vinz (lfs-chrono + widget vinz.vocore-jeu, 22-23/12/2026) :
+écran cruise (argent, bonus, vitesse, rapport, limitation, odo, essence), barre de régime,
+jauge d'essence, témoins (clignotants, phares, antibrouillards, moteur, frein à main),
+phares auto la nuit (heure du jeu) et phares coupés moteur arrêté.
+
+Données de LFS : InSim (TCP, port 29999 par défaut) et OutGauge (UDP, port 30000 par défaut).
+Argent, bonus, odo, limitation : lus à l'écran (barre du serveur RC) avec tesseract.
+"""
+import json
+import math
+import os
+import socket
+import struct
+import sys
+import threading
+import time
+
+WINDOWS = sys.platform == "win32"
+
+
+def dossier_programme():
+    if getattr(sys, "frozen", False):
+        return os.path.dirname(sys.executable)
+    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def dossier_donnees():
+    if WINDOWS:
+        base = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "RC-Dash")
+    else:
+        base = os.path.expanduser("~/.local/share/rc-dash")
+    os.makedirs(base, exist_ok=True)
+    return base
+
+
+DONNEES = dossier_donnees()
+os.environ.setdefault("RCDASH_DONNEES", DONNEES)
+_tess = os.path.join(dossier_programme(), "tesseract", "tesseract.exe")
+if WINDOWS and os.path.exists(_tess):
+    os.environ.setdefault("RCDASH_TESSERACT", _tess)
+    os.environ.setdefault("TESSDATA_PREFIX", os.path.join(dossier_programme(), "tesseract", "tessdata"))
+
+from PIL import Image, ImageDraw, ImageFont  # noqa: E402
+
+from . import cruise as moteur_cruise  # noqa: E402
+from .temoins import symbole  # noqa: E402
+
+POLICES = os.path.join(dossier_programme(), "polices")
+POLICE = os.path.join(POLICES, "NotoSans-Bold.ttf")
+POLICE_CHIFFRES = os.path.join(POLICES, "NotoSansMono-Bold.ttf")
+FICHIER_REGLAGES = os.path.join(DONNEES, "reglages.json")
+
+DEFAUT = {
+    "insim_port": 29999,
+    "outgauge_port": 30000,
+    "relais_outgauge": [],          # autres programmes qui veulent OutGauge (SimHub…)
+    "serveurs": ["cruise"],         # mots du nom du serveur qui activent le tableau de bord
+    "ecran": None,                  # [x, y, largeur, hauteur] de l'écran de LFS (None = écran principal)
+    "position": None,               # [x, y] du tableau de bord (None = en bas au centre)
+    "echelle": 1.0,
+    "verrouille": False,            # verrouillé = les clics passent au jeu
+    "masquer_garage": True,
+    "phares_auto": True,
+    "phares_allumer_h": 19,
+    "phares_eteindre_h": 7,
+    "phares_contact": True,
+    "alerte_essence_pourcent": 5,
+    "rupteurs": {},                 # régime maxi appris par voiture
+    "barre_zone": None,             # zones de lecture forcées [x, y, l, h] (None = calcul auto)
+    "lieu_zone": None,
+}
+
+ISS_GAME = 1
+ISF_LOCAL, ISF_MCI = 4, 32
+DL_SHIFT, DL_FULLBEAM, DL_HANDBRAKE = 1, 2, 4
+DL_SIGNAL_L, DL_SIGNAL_R, DL_SIGNAL_ANY = 32, 64, 128
+DL_ENGINE, DL_FOG_REAR, DL_FOG_FRONT, DL_DIPPED, DL_SIDELIGHTS = 1 << 11, 1 << 12, 1 << 13, 1 << 14, 1 << 16
+
+GULF = ["#8dc8e8"] * 5 + ["#f26722"] * 5 + ["#8dc8e8"] * 5
+
+
+def paquet(type_, corps=b"", reqi=0):
+    taille = 4 + len(corps)
+    taille += (-taille) % 4
+    corps = corps + b"\0" * (taille - 4 - len(corps))
+    return bytes([taille // 4, type_, reqi, 0]) + corps
+
+
+class Tableau:
+    def __init__(self):
+        self.R = dict(DEFAUT)
+        try:
+            self.R.update(json.load(open(FICHIER_REGLAGES, encoding="utf-8")))
+        except (OSError, ValueError):
+            pass
+        self.verrou = threading.Lock()
+        self.sock = None
+        self.etat_insim = "LFS : en attente (tapez /insim %d dans LFS)" % self.R["insim_port"]
+        self.en_jeu = False
+        self.suivi = 0
+        self.locaux = set()
+        self.vitesse = 0.0
+        self.og = None                  # (heure, données brutes)
+        self.og_vu = 0.0
+        self.any_depuis = None
+        self.tete = "off"               # phares commandés par RC Dash : off / side / low / high
+        self.ffog = self.rfog = False
+        self.phares_nuit = None
+        self.moteur_coupe_depuis = None
+        self.phares_coupes = False
+        self.ecran = self.R["ecran"] or ecran_principal()
+        self.cruise = moteur_cruise.Cruise(POLICE, POLICE_CHIFFRES, mots=self.R["serveurs"],
+                                           barre_zone=self.zone("barre"), lieu_zone=self.zone("lieu"))
+        self.fonte = {}
+        self.cruise.points_page = False
+        threading.Thread(target=self.boucle_insim, daemon=True).start()
+        threading.Thread(target=self.boucle_outgauge, daemon=True).start()
+
+    # ---------- réglages ----------
+
+    def sauver(self):
+        try:
+            tmp = FICHIER_REGLAGES + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(self.R, f, indent=1, ensure_ascii=False)
+            os.replace(tmp, FICHIER_REGLAGES)
+        except OSError:
+            pass
+
+    def zone(self, nom):
+        """Zones lues à l'écran, mesurées en 1920x1080 sur l'écran de LFS de Vinz (15/12) :
+        barre du serveur = zone 4:3 centrée, 24 px de haut ; case « Location » = bord gauche,
+        y 555, 280x65. Mises à l'échelle selon la hauteur de l'écran."""
+        force = self.R.get(nom + "_zone")
+        if force:
+            return tuple(force)
+        x, y, w, h = self.ecran
+        k = h / 1080
+        if nom == "barre":
+            larg = h * 4 / 3
+            return (round(x + (w - larg) / 2), y, round(larg), max(12, round(24 * k)))
+        return (x, round(y + 555 * k), round(280 * k), round(65 * k))
+
+    # ---------- InSim ----------
+
+    def envoyer_commande(self, texte):
+        data = texte.encode("latin-1", "replace")[:63]
+        with self.verrou:
+            if self.sock:
+                try:
+                    self.sock.sendall(paquet(13, data.ljust(64, b"\0")))       # IS_MST
+                    return True
+                except OSError:
+                    pass
+        return False
+
+    def boucle_insim(self):
+        while True:
+            try:
+                s = socket.create_connection(("127.0.0.1", self.R["insim_port"]), timeout=3)
+            except OSError:
+                self.etat_insim = "LFS : en attente (tapez /insim %d dans LFS)" % self.R["insim_port"]
+                self.en_jeu = False
+                time.sleep(3)
+                continue
+            try:
+                isi = struct.pack("<HHBBH16s16s", 0, ISF_LOCAL | ISF_MCI, 9, 0, 100, b"", b"RC Dash")
+                s.sendall(paquet(1, isi, reqi=1))
+                s.sendall(bytes([1, 3, 2, 7]))      # TINY_SST : état
+                s.sendall(bytes([1, 3, 3, 14]))     # TINY_NPL : joueurs
+                s.sendall(bytes([1, 3, 4, 10]))     # TINY_ISM : serveur
+                s.settimeout(1)
+                with self.verrou:
+                    self.sock = s
+                self.etat_insim = "LFS : connecté"
+                self.lire_insim(s)
+            except OSError:
+                pass
+            with self.verrou:
+                self.sock = None
+            try:
+                s.close()
+            except OSError:
+                pass
+            self.cruise.sur_mpe()
+            self.en_jeu = False
+            self.locaux.clear()
+            time.sleep(2)
+
+    def lire_insim(self, s):
+        tampon = b""
+        while True:
+            try:
+                bloc = s.recv(65536)
+                if not bloc:
+                    return
+                tampon += bloc
+            except socket.timeout:
+                continue
+            while tampon and len(tampon) >= tampon[0] * 4 > 0:
+                n = tampon[0] * 4
+                p, tampon = tampon[:n], tampon[n:]
+                t = p[1]
+                if t == 3 and p[3] == 0:                    # TINY_NONE : maintien
+                    with self.verrou:
+                        s.sendall(bytes([1, 3, 0, 0]))
+                elif t == 3 and p[3] == 9:                  # TINY_MPE
+                    self.cruise.sur_mpe()
+                elif t == 10:                               # IS_ISM
+                    self.cruise.sur_ism(p)
+                elif t == 11:                               # IS_MSO
+                    self.cruise.sur_mso(p)
+                elif t == 5:                                # IS_STA
+                    flags = struct.unpack_from("<H", p, 8)[0]
+                    self.en_jeu = bool(flags & ISS_GAME)
+                    self.suivi = p[11]
+                elif t == 21:                               # IS_NPL
+                    if p[5] & 6:
+                        self.locaux.discard(p[3])
+                    else:
+                        self.locaux.add(p[3])
+                elif t in (22, 23):                         # IS_PLP / IS_PLL
+                    self.cruise.retirer(p[3])
+                elif t == 38:                               # IS_MCI
+                    for k in range(p[3]):
+                        o = 4 + 28 * k
+                        plid = p[o + 4]
+                        cx, cy = struct.unpack_from("<ii", p, o + 8)
+                        v, cap = struct.unpack_from("<H2xH", p, o + 20)
+                        kmh = v * 100 / 32768 * 3.6
+                        self.cruise.sur_voiture(plid, cx / 65536, cy / 65536, cap / 32768 * math.pi,
+                                                kmh, self.suivi, plid in self.locaux)
+                        if plid == self.suivi:
+                            self.vitesse = kmh
+
+    # ---------- OutGauge ----------
+
+    def boucle_outgauge(self):
+        u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        while True:
+            try:
+                u.bind(("127.0.0.1", self.R["outgauge_port"]))
+                break
+            except OSError:
+                time.sleep(5)
+        relais = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        while True:
+            try:
+                data = u.recv(256)
+            except OSError:
+                time.sleep(1)
+                continue
+            for port in self.R["relais_outgauge"]:
+                try:
+                    relais.sendto(data, ("127.0.0.1", int(port)))
+                except OSError:
+                    pass
+            if len(data) < 48:
+                continue
+            self.cruise.sur_outgauge(data)
+            self.og = (time.monotonic(), data)
+            montres = struct.unpack_from("<I", data, 44)[0]
+            if montres & DL_SIGNAL_ANY:
+                self.any_depuis = self.any_depuis or time.monotonic()
+            else:
+                self.any_depuis = None
+
+    def outgauge(self):
+        """(voiture, tr/min, essence %, dispo, montres) ou None si rien depuis 1 s"""
+        og = self.og
+        if not og or time.monotonic() - og[0] > 1:
+            return None
+        data = og[1]
+        voiture = data[4:8].split(b"\0")[0].decode("latin-1") or "?"
+        rpm = struct.unpack_from("<f", data, 16)[0]
+        carbu = struct.unpack_from("<f", data, 28)[0] * 100
+        dispo, montres = struct.unpack_from("<II", data, 40)
+        return voiture, rpm, carbu, dispo, montres
+
+    # ---------- logique ----------
+
+    def actif(self):
+        return self.en_jeu and self.cruise.actif()
+
+    def au_volant(self):
+        v = self.cruise.voitures.get(self.suivi)
+        return self.suivi in self.locaux and v is not None and time.monotonic() - v[4] <= 2
+
+    def commande_phares(self, tete):
+        if self.envoyer_commande("/light head " + tete):
+            self.tete = tete
+
+    def phares_contact(self, og):
+        """og = Cruise.og : (heure, rapport, tr/min, carbu 0..1, lumières).
+        Moteur arrêté depuis 1,5 s → phares éteints ; au redémarrage on laisse éteint
+        (la nuit, les phares auto rallument les codes)."""
+        if not self.R["phares_contact"]:
+            return
+        if og[2] < 100:
+            if self.moteur_coupe_depuis is None:
+                self.moteur_coupe_depuis = time.monotonic()
+            if time.monotonic() - self.moteur_coupe_depuis < 1.5 or self.phares_coupes:
+                return
+            allumes = self.tete != "off" or og[4] & (DL_FULLBEAM | DL_DIPPED | DL_SIDELIGHTS)
+            self.phares_coupes = True
+            if allumes:
+                self.commande_phares("off")
+        else:
+            self.moteur_coupe_depuis = None
+            self.phares_coupes = False
+
+    def phares_auto(self, og):
+        if not self.R["phares_auto"]:
+            return
+        if og[2] < 100:
+            self.phares_nuit = None
+            return
+        hj = moteur_cruise.heure_jeu() / 3600
+        nuit = not (self.R["phares_eteindre_h"] <= hj < self.R["phares_allumer_h"])
+        avant = self.phares_nuit
+        if nuit == avant:
+            return
+        self.phares_nuit = nuit
+        if avant is None and not nuit:
+            return
+        if nuit and og[4] & DL_FULLBEAM:
+            return
+        self.commande_phares("low" if nuit else "off")
+
+    def lettres(self, og):
+        voiture, rpm, carbu, dispo, montres = og
+        t = set()
+        tete = self.tete
+        if dispo & DL_SIDELIGHTS:
+            if montres & DL_SIDELIGHTS:
+                t.add("P")
+        elif tete == "side":
+            t.add("P")
+        if dispo & DL_DIPPED:
+            if montres & DL_DIPPED:
+                t.add("C")
+        elif tete in ("low", "high"):
+            t.add("C")
+        if montres & DL_FULLBEAM:
+            t.add("H")
+        if (montres & DL_FOG_FRONT) if dispo & DL_FOG_FRONT else self.ffog:
+            t.add("B")
+        if (montres & DL_FOG_REAR) if dispo & DL_FOG_REAR else self.rfog:
+            t.add("R")
+        if dispo & (DL_SIGNAL_L | DL_SIGNAL_R):
+            if montres & DL_SIGNAL_L:
+                t.add("G")
+            if montres & DL_SIGNAL_R:
+                t.add("D")
+        elif montres & DL_SIGNAL_ANY:
+            allume = True
+            if self.any_depuis and time.monotonic() - self.any_depuis > 0.9:
+                allume = time.monotonic() % 0.8 < 0.4      # témoin continu : clignotement maison
+            if allume:
+                t.update("GD")                              # côté inconnu pour ce modèle
+        if rpm < 100:
+            t.add("M")
+        if montres & DL_HANDBRAKE:
+            t.add("F")
+        if dispo & DL_ENGINE and montres & DL_ENGINE:
+            t.add("E")
+        return t
+
+    def regime(self, og):
+        voiture, rpm, carbu, dispo, montres = og
+        maxi = self.R["rupteurs"].get(voiture, 0)
+        if rpm > maxi + 50 and rpm < 25000:
+            self.R["rupteurs"][voiture] = maxi = round(rpm)
+            if time.monotonic() - getattr(self, "rupteur_sauve", 0) > 30:
+                self.rupteur_sauve = time.monotonic()
+                self.sauver()
+        maxi = maxi or 7000
+        bas, haut = 0.55 * maxi, 0.95 * maxi
+        if rpm >= haut or (dispo & DL_SHIFT and montres & DL_SHIFT):
+            return 15, True
+        n = 0 if rpm <= bas else int((rpm - bas) / (haut - bas) * 15 + 0.5)
+        return max(0, min(15, n)), False
+
+    # ---------- image ----------
+
+    def police(self, taille):
+        if taille not in self.fonte:
+            self.fonte[taille] = ImageFont.truetype(POLICE, taille)
+        return self.fonte[taille]
+
+    def image(self, forcer=False):
+        """Tableau de bord complet en RGBA, ou None s'il doit être caché."""
+        og_brut = self.cruise.og
+        og = self.outgauge()
+        visible = self.actif() and (self.au_volant() or not self.R["masquer_garage"])
+        if visible and og_brut and time.monotonic() - og_brut[0] < 2 and self.au_volant():
+            self.phares_contact(og_brut)
+            self.phares_auto(og_brut)
+        if not visible and not forcer:
+            return None
+        if self.actif():
+            ecran = self.cruise.dessiner(0, self.suivi, self.vitesse, 0).crop((0, 72, 800, 378))
+        else:
+            ecran = Image.new("RGB", (800, 306), (0, 0, 0))
+            d = ImageDraw.Draw(ecran)
+            d.text((400, 110), "RC DASH", font=self.police(64), fill=(240, 240, 240), anchor="mm")
+            d.text((400, 185), self.etat_insim, font=self.police(26), fill=(130, 130, 140), anchor="mm")
+            d.text((400, 230), "Glisser pour déplacer · molette = taille · clic droit = menu",
+                   font=self.police(22), fill=(130, 130, 140), anchor="mm")
+            d.text((400, 265), "Ctrl+Alt+D : verrouiller / déverrouiller",
+                   font=self.police(22), fill=(130, 130, 140), anchor="mm")
+        return self.composer(ecran, og)
+
+    def composer(self, ecran, og):
+        e = max(0.4, min(3.0, self.R["echelle"])) * 2            # dessiné 2x puis réduit
+        S = lambda v: max(1, round(v * e))                         # noqa: E731
+        col, gap = 34, 6
+        ecr_w, ecr_h = 464 + 8, 177 + 8
+        barre_h, carbu_h = 16, 14
+        W = ecr_w + 2 * (col + gap)
+        H = barre_h + gap + ecr_h + gap + carbu_h
+        img = Image.new("RGBA", (S(W), S(H)), (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+        x0 = col + gap
+        maintenant = time.monotonic()
+        lettres = self.lettres(og) if og else set()
+        carbu = og[2] if og else None
+        alerte = carbu is not None and carbu <= self.R["alerte_essence_pourcent"]
+        clig = int(maintenant / 0.4) % 2 == 0
+
+        def boite(x, y, w, h, r, fond, alpha=217, bord=None):
+            d.rounded_rectangle([S(x), S(y), S(x + w) - 1, S(y + h) - 1], radius=S(r),
+                                fill=_rgba(fond, alpha), outline=_rgba(bord, 255) if bord else None,
+                                width=S(2) if bord else 0)
+
+        # barre de régime
+        if og:
+            boite(x0, 0, ecr_w, barre_h, 6, "#000000")
+            n, rouge = self.regime(og)
+            clig_rouge = int(maintenant / 0.062) % 2 == 0
+            lw = (ecr_w - 16 - 14 * 4) / 15
+            for i in range(15):
+                c = ("#f26722" if clig_rouge else "#1a1a1e") if rouge else (GULF[i] if i < n else "#1a1a1e")
+                lx = x0 + 8 + i * (lw + 4)
+                d.rounded_rectangle([S(lx), S(3), S(lx + lw), S(barre_h - 3)], radius=S(3), fill=c)
+        # écran
+        ey = barre_h + gap
+        boite(x0, ey, ecr_w, ecr_h, 10, "#000000", 235, "#2a2a30")
+        petit = ecran.resize((S(464), S(177)), Image.LANCZOS)
+        img.paste(petit, (S(x0 + 4), S(ey + 4)))
+        if alerte and clig:
+            calque = Image.new("RGBA", img.size, (0, 0, 0, 0))
+            ImageDraw.Draw(calque).rounded_rectangle([S(x0), S(ey), S(x0 + ecr_w), S(ey + ecr_h)],
+                                                     radius=S(10), fill=(255, 200, 0, 153))
+            img = Image.alpha_composite(img, calque)
+            d = ImageDraw.Draw(img)
+        # jauge d'essence
+        cy = ey + ecr_h + gap
+        if og:
+            boite(x0, cy, ecr_w, carbu_h, 6, "#000000")
+            if carbu <= 5:
+                coul = "#ffc800" if clig else "#1a1a1e"
+            else:
+                coul = "#ff2d2d" if carbu < 10 else "#ffc800" if carbu < 20 else "#00dc5a"
+            texte = f"Carbu {carbu:.0f} %"
+            f = self.police(S(11))
+            tw = d.textlength(texte, font=f) / e
+            larg = ecr_w - 16 - tw - 8
+            d.rounded_rectangle([S(x0 + 8), S(cy + 3), S(x0 + 8 + larg), S(cy + carbu_h - 3)], radius=S(3), fill="#1a1a1e")
+            if carbu > 0:
+                d.rounded_rectangle([S(x0 + 8), S(cy + 3), S(x0 + 8 + max(3, larg * min(100, carbu) / 100)),
+                                     S(cy + carbu_h - 3)], radius=S(3), fill=coul)
+            d.text((S(x0 + ecr_w - 8), S(cy + carbu_h / 2)), texte, font=f,
+                   fill=coul if carbu <= 20 else "#f0f0f0", anchor="rm")
+            # colonnes de témoins
+            for cote, genres in ((0, "GCPBF"), (1, "DHRM")):
+                cx = 0 if cote == 0 else W - col
+                boite(cx, ey, col, ecr_h, 8, "#000000")
+                hauteur = len(genres) * 28 + (len(genres) - 1) * 6
+                yy = ey + (ecr_h - hauteur) / 2
+                for g in genres:
+                    s = symbole(g, g in lettres, S(28), interieur=(g == "M" and "E" in lettres), police=POLICE)
+                    img.alpha_composite(s, (S(cx + 3), S(yy)))
+                    yy += 34
+        return img.resize((round(img.width / 2), round(img.height / 2)), Image.LANCZOS)
+
+
+def _rgba(c, a):
+    c = c.lstrip("#")
+    return (int(c[0:2], 16), int(c[2:4], 16), int(c[4:6], 16), a)
+
+
+def ecran_principal():
+    if WINDOWS:
+        import ctypes
+        u = ctypes.windll.user32
+        return [0, 0, u.GetSystemMetrics(0), u.GetSystemMetrics(1)]
+    return [1920, 0, 1920, 1080]        # test sous Linux : écran du milieu de Vinz
