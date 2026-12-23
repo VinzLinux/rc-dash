@@ -225,6 +225,11 @@ class Fenetre:
     # ---------- dessin ----------
 
     def tick(self):
+        if self.t.a_recentrer:                  # écran du jeu changé : on se replace dessus
+            self.t.a_recentrer = False
+            if self.visible:
+                self.w.hide()
+                self.visible = False
         try:
             img = self.t.image(forcer=not self.t.R["verrouille"])
         except Exception as e:              # un souci de dessin ne doit pas tuer la fenêtre

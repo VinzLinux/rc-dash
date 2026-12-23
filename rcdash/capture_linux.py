@@ -99,6 +99,7 @@ class CapturePortail:
         self.pipeline = None
         self.appsink = None
         self.taille_flux = None       # taille de l'écran partagé (repère du bureau)
+        self.sur_ecran = None         # rappel : l'écran partagé devient l'écran du jeu
         self.derniere = 0.0
         self.refus = 0.0
         threading.Thread(target=self._surveiller, daemon=True).start()
@@ -192,9 +193,16 @@ class CapturePortail:
             pipe.set_state(Gst.State.PLAYING)
             self.pipeline, self.appsink = pipe, pipe.get_by_name("sortie")
             self.session_bus, self.session_chemin = bus, sess
-            # on demande de partager l'écran de LFS : son origine est celle de l'écran du jeu
-            # (la position annoncée par les portails n'est pas fiable : 0,0 chez Hyprland pour l'écran du milieu)
             self.taille_flux = tuple(taille) if taille is not None else None
+            # GNOME / KDE donnent la vraie position de l'écran partagé (vu chez Kriss, KDE 6.8, 24/12) :
+            # l'écran choisi dans la fenêtre de partage devient l'écran du jeu.
+            # (Hyprland annonce 0,0 pour tous les écrans, mais Hyprland passe par grim, pas par ici.)
+            if pos is not None and taille is not None and list(pos) + list(taille) != list(self.ecran):
+                nouveau = [pos[0], pos[1], taille[0], taille[1]]
+                if not os.environ.get("RCDASH_CAPTURE"):        # test forcé sous Hyprland : on garde l'écran réglé
+                    self.ecran = nouveau
+                    if self.sur_ecran:
+                        self.sur_ecran(nouveau)
             print("capture portail : écran partagé", pos, taille, "→ écran du jeu", self.ecran, flush=True)
         finally:
             self._ctx.pop_thread_default()
@@ -260,7 +268,7 @@ class CapturePortail:
 _methode = None
 
 
-def preparer(dossier, ecran):
+def preparer(dossier, ecran, sur_ecran=None):
     """Choisit la méthode une fois pour toutes (appelé par RC Dash au démarrage)."""
     global _methode
     s = session()
@@ -274,6 +282,7 @@ def preparer(dossier, ecran):
         _methode = capture_grim
     else:
         _methode = CapturePortail(dossier, ecran)
+        _methode.sur_ecran = sur_ecran
     print("capture de l'écran :", s, flush=True)
     return s
 

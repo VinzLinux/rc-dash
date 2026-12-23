@@ -53,6 +53,8 @@ EN = {
     "Déverrouillé : glisser pour déplacer, molette = taille, clic droit = menu.":
         "Unlocked: drag to move, mouse wheel = size, right-click = menu.",
     "Annuler": "Cancel",
+    "RC Dash est verrouillé : relancez-le (ou « rc-dash --basculer ») pour le déverrouiller.":
+        "RC Dash is locked: launch it again (or \"rc-dash --basculer\") to unlock it.",
     # fenêtres et messages
     "RC Dash tourne déjà (Ctrl+Alt+D pour le déverrouiller).": "RC Dash is already running (Ctrl+Alt+D to unlock it).",
     "Argent en BANQUE sur RC (€) :": "Money in the BANK on RC (€):",

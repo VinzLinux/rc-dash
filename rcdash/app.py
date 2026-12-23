@@ -111,6 +111,7 @@ class Tableau:
         self.og_vu = 0.0
         self.og_conflit = None          # port OutGauge de cfg.txt pris par un autre programme
         self.demarrage = time.monotonic()
+        self.a_recentrer = False        # Linux : écran du jeu changé → la fenêtre se replace
         self.any_depuis = None
         self.tete = "off"               # phares commandés par RC Dash : off / side / low / high
         self.ffog = self.rfog = False
@@ -135,6 +136,17 @@ class Tableau:
             os.replace(tmp, FICHIER_REGLAGES)
         except OSError:
             pass
+
+    def ecran_du_partage(self, ecran):
+        """Linux GNOME/KDE : l'écran choisi dans la fenêtre de partage est celui de LFS."""
+        if list(ecran) == list(self.ecran):
+            return
+        print("écran du jeu = écran partagé :", ecran, flush=True)
+        self.R["ecran"] = list(ecran)
+        self.R["position"] = None
+        self.changer_ecran(ecran)
+        self.a_recentrer = True
+        self.sauver()
 
     def changer_ecran(self, ecran):
         """Autre écran pour le jeu (Linux, plusieurs écrans) : les zones lues suivent."""
@@ -342,8 +354,20 @@ class Tableau:
                     continue
                 for a in args:
                     a = a.decode(errors="replace")
-                    if a.lower().endswith("lfs.exe") and os.path.isabs(a):
-                        d = os.path.dirname(a)
+                    if not a.lower().endswith("lfs.exe"):
+                        continue
+                    # chemin Linux, chemin Wine « Z:\home\… », ou dossier courant du processus
+                    # (Proton / Lutris lancent souvent « C:\LFS\LFS.exe » depuis le dossier du jeu)
+                    candidats = []
+                    if os.path.isabs(a):
+                        candidats.append(os.path.dirname(a))
+                    if a[1:3] in (":\\", ":/") and a[0].lower() == "z":
+                        candidats.append(os.path.dirname(a[2:].replace("\\", "/")))
+                    try:
+                        candidats.append(os.readlink(f"/proc/{pid}/cwd"))
+                    except OSError:
+                        pass
+                    for d in candidats:
                         if os.path.exists(os.path.join(d, "cfg.txt")):
                             return d
         except OSError:

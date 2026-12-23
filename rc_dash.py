@@ -131,11 +131,13 @@ def main_linux():
     import signal
     t = Tableau()
     print("fenêtre :", mode, "· écran du jeu :", t.ecran, flush=True)
-    capture_linux.preparer(DONNEES, t.ecran)
+    capture_linux.preparer(DONNEES, t.ecran, t.ecran_du_partage)
     f = None
     f = fg.Fenetre(t, lambda: actions(t, f))
     attente.append(f)
     signal.signal(signal.SIGTERM, lambda *_: f.quitter())
+    if t.R["verrouille"]:
+        fg.notifier(tr("RC Dash est verrouillé : relancez-le (ou « rc-dash --basculer ») pour le déverrouiller."))
     f.boucle()
     t.sauver()
 
