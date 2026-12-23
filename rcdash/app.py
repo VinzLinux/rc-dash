@@ -111,6 +111,8 @@ class Tableau:
         self.og_vu = 0.0
         self.og_conflit = None          # port OutGauge de cfg.txt pris par un autre programme
         self.demarrage = time.monotonic()
+        self.port_occupe = None         # port OutGauge de RC Dash pris par un autre programme
+        self.port_lie = None            # port OutGauge réellement écouté par RC Dash
         self.a_recentrer = False        # Linux : écran du jeu changé → la fenêtre se replace
         self.any_depuis = None
         self.tete = "off"               # phares commandés par RC Dash : off / side / low / high
@@ -275,11 +277,18 @@ class Tableau:
         threading.Thread(target=self.surveiller_cfg_lfs, daemon=True).start()
         u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         while True:
+            port = self.R["outgauge_port"]
             try:
-                u.bind(("127.0.0.1", self.R["outgauge_port"]))
+                u.bind(("127.0.0.1", port))
                 break
             except OSError:
-                time.sleep(5)
+                # port pris par un autre programme (LFS Companion de Kriss écoute 30000, 24/12) :
+                # « Configurer LFS » choisira un autre port pour RC Dash et renverra OutGauge à l'autre
+                self.port_occupe = port
+                time.sleep(3)
+        self.port_occupe = None
+        self.port_lie = port
+        print("OutGauge : écoute du port", port, flush=True)
         self.ecouter_outgauge(u)
 
     def ecouter_outgauge(self, u):
@@ -336,6 +345,26 @@ class Tableau:
             except OSError:
                 pass
             time.sleep(5)
+
+    def port_pour_lfs(self):
+        """Port OutGauge à mettre dans cfg.txt : celui de RC Dash, ou un port libre si un autre
+        programme occupe le nôtre (RC Dash basculera dessus tout seul)."""
+        if self.port_lie or not self.port_occupe:
+            return self.R["outgauge_port"]
+        for port in range(30010, 30100):
+            u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            try:
+                u.bind(("127.0.0.1", port))
+            except OSError:
+                continue
+            finally:
+                u.close()
+            print("OutGauge : port", self.R["outgauge_port"], "pris par un autre programme → RC Dash prend", port,
+                  flush=True)
+            self.R["outgauge_port"] = port
+            self.sauver()
+            return port
+        return self.R["outgauge_port"]
 
     def dossier_lfs(self):
         """Dossier de LFS : celui choisi dans « Configurer LFS », sinon (Linux) celui du LFS.exe lancé."""
@@ -578,8 +607,9 @@ class Tableau:
         # OutGauge absent alors qu'on roule sur RC : dire quoi faire
         if not og and self.actif() and time.monotonic() - self.demarrage > 10:
             boite(x0, 0, ecr_w, barre_h, 6, "#000000")
-            if self.og_conflit:
-                texte = tr("OutGauge pris par un autre programme (port %d) : clic droit > Configurer LFS") % self.og_conflit
+            conflit = self.og_conflit or self.port_occupe
+            if conflit:
+                texte = tr("OutGauge pris par un autre programme (port %d) : clic droit > Configurer LFS") % conflit
             else:
                 texte = tr("OutGauge : rien reçu de LFS : clic droit > Configurer LFS")
             d.text((S(x0 + ecr_w / 2), S(barre_h / 2)), texte, font=self.police(S(10.5)),

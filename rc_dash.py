@@ -118,7 +118,8 @@ def main_linux():
     from rcdash import fenetre_gtk as fg
     if "--basculer" in sys.argv or "--quitter" in sys.argv:
         if not fg.envoyer_instance("quitter" if "--quitter" in sys.argv else "basculer"):
-            print("RC Dash ne tourne pas.")
+            langue.choisir(langue.langue_systeme())
+            print(tr("RC Dash ne tourne pas (lancez-le d'abord : rc-dash &)."))
         return
     attente = []
     if not fg.serveur_instance(lambda ordre: attente and attente[0].ordre(ordre)):
