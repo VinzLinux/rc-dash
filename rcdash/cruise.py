@@ -74,9 +74,8 @@ def capture(x, y, w, h):
             capture.sct = mss.mss()
         g = capture.sct.grab({"left": int(x), "top": int(y), "width": int(w), "height": int(h)})
         return Image.frombytes("RGB", g.size, g.bgra, "raw", "BGRX")
-    ppm = subprocess.run(["grim", "-g", f"{int(x)},{int(y)} {int(w)}x{int(h)}", "-t", "ppm", "-"],
-                         capture_output=True, timeout=3).stdout
-    return Image.open(io.BytesIO(ppm)).convert("RGB")
+    from . import capture_linux          # X11, grim ou portail selon le bureau
+    return capture_linux.capture(x, y, w, h)
 
 
 def ocr_tesseract(nb, psm):

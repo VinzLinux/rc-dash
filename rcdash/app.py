@@ -133,6 +133,17 @@ class Tableau:
         except OSError:
             pass
 
+    def changer_ecran(self, ecran):
+        """Autre écran pour le jeu (Linux, plusieurs écrans) : les zones lues suivent."""
+        self.ecran = list(ecran)
+        self.cruise.barre_zone = self.zone("barre")
+        self.cruise.lieu_zone = self.zone("lieu")
+        if not WINDOWS:
+            from . import capture_linux
+            m = capture_linux._methode
+            if hasattr(m, "ecran"):
+                m.ecran = self.ecran
+
     def zone(self, nom):
         """Zones lues à l'écran, mesurées en 1920x1080 sur l'écran de LFS de Vinz (15/12) :
         barre du serveur = zone 4:3 centrée, 24 px de haut ; case « Location » = bord gauche,
@@ -413,7 +424,8 @@ class Tableau:
             d.text((400, 185), self.etat_insim, font=self.police(26), fill=(130, 130, 140), anchor="mm")
             d.text((400, 230), tr("Glisser pour déplacer · molette = taille · clic droit = menu"),
                    font=self.police(22), fill=(130, 130, 140), anchor="mm")
-            d.text((400, 265), tr("Ctrl+Alt+D : verrouiller / déverrouiller"),
+            d.text((400, 265), tr("Ctrl+Alt+D : verrouiller / déverrouiller") if WINDOWS
+                   else tr("Relancer RC Dash : verrouiller / déverrouiller"),
                    font=self.police(22), fill=(130, 130, 140), anchor="mm")
         return self.composer(ecran, og)
 
@@ -501,4 +513,8 @@ def ecran_principal():
         import ctypes
         u = ctypes.windll.user32
         return [0, 0, u.GetSystemMetrics(0), u.GetSystemMetrics(1)]
-    return [1920, 0, 1920, 1080]        # test sous Linux : écran du milieu de Vinz
+    try:                                # Linux : écran principal vu par GTK
+        from .fenetre_gtk import ecran_principal as principal_gtk
+        return principal_gtk()
+    except Exception:
+        return [0, 0, 1920, 1080]

@@ -41,9 +41,14 @@ By hand, if you prefer:
 IMPORTANT: LFS must run WINDOWED or BORDERLESS FULLSCREEN (windowed fullscreen),
 otherwise the dashboard cannot be drawn on top of the game.
 
-LINUX (LFS under Wine / Proton): you can try  wine "RC Dash.exe" , no guarantee.
-On a Wayland desktop, money, bonus, ODO and speed limit may stay empty (screen capture
-refused); everything else works.
+LINUX: there is a native version, RC-Dash-Linux.tar.gz:
+    tar xf RC-Dash-Linux.tar.gz && ./RC-Dash-Linux/installer.sh      then:  rc-dash
+  - works on X11 (Mint Cinnamon, Xfce…), GNOME, KDE Plasma, Hyprland and Sway;
+  - GNOME / KDE on Wayland: the first time, the desktop asks which screen to share:
+    pick the screen LFS is on (the choice is remembered);
+  - no Ctrl+Alt+D on Wayland: launch RC Dash again (or "rc-dash --basculer") to lock / unlock;
+  - several screens: right-click > "Game screen" to pick LFS's screen;
+  - "Set up LFS": choose the LFS folder inside the Wine prefix (e.g. ~/.wine/drive_c/LFS).
 
 
 3. HOW TO USE

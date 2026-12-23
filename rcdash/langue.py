@@ -44,6 +44,15 @@ EN = {
     "Cacher au garage": "Hide in the garage",
     "Enregistrer les zones lues (dépannage)": "Save the screen areas read (troubleshooting)",
     "Quitter": "Quit",
+    "Verrouiller (les clics passent au jeu)": "Lock (clicks go to the game)",
+    "Écran du jeu : %d / %d (changer)": "Game screen: %d / %d (change)",
+    # Linux
+    "Relancer RC Dash : verrouiller / déverrouiller": "Launch RC Dash again: lock / unlock",
+    "RC Dash tournait déjà : verrou basculé.": "RC Dash was already running: lock toggled.",
+    "Verrouillé : les clics passent au jeu.": "Locked: clicks go to the game.",
+    "Déverrouillé : glisser pour déplacer, molette = taille, clic droit = menu.":
+        "Unlocked: drag to move, mouse wheel = size, right-click = menu.",
+    "Annuler": "Cancel",
     # fenêtres et messages
     "RC Dash tourne déjà (Ctrl+Alt+D pour le déverrouiller).": "RC Dash is already running (Ctrl+Alt+D to unlock it).",
     "Argent en BANQUE sur RC (€) :": "Money in the BANK on RC (€):",
