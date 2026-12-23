@@ -5,6 +5,7 @@ import re
 import time
 
 from . import cruise as moteur_cruise
+from .langue import tr
 
 
 def _tk():
@@ -26,15 +27,15 @@ def saisir_argent():
         a = {}
     racine = _tk()
     try:
-        banque = simpledialog.askinteger("RC Dash", "Argent en BANQUE sur RC (€) :", parent=racine,
+        banque = simpledialog.askinteger("RC Dash", tr("Argent en BANQUE sur RC (€) :"), parent=racine,
                                          initialvalue=a.get("banque") or 0, minvalue=0)
         if banque is None:
             return
-        objectif = simpledialog.askinteger("RC Dash", "OBJECTIF à atteindre (€), 0 = aucun :", parent=racine,
+        objectif = simpledialog.askinteger("RC Dash", tr("OBJECTIF à atteindre (€), 0 = aucun :"), parent=racine,
                                            initialvalue=a.get("objectif") or 0, minvalue=0)
         if objectif is None:
             return
-        nom = simpledialog.askstring("RC Dash", "Nom de l'objectif (ex. FZR) :", parent=racine,
+        nom = simpledialog.askstring("RC Dash", tr("Nom de l'objectif (ex. FZR) :"), parent=racine,
                                      initialvalue=a.get("nom") or "")
         a.update({"banque": banque, "objectif": objectif, "nom": nom or "",
                   "date_banque": time.strftime("%Y-%m-%dT%H:%M:%S")})
@@ -64,31 +65,31 @@ def regler_lfs(dossier, port_insim, port_outgauge, lfs_lance):
             os.makedirs(os.path.dirname(script), exist_ok=True)
             with open(script, "a", encoding="latin-1") as f:
                 f.write(("\n" if texte and not texte.endswith("\n") else "") + f"/insim {port_insim}\n")
-            fait.append(f"InSim ouvert au démarrage de LFS (port {port_insim})")
+            fait.append(tr("InSim ouvert au démarrage de LFS (port %d)") % port_insim)
         else:
-            fait.append("InSim : déjà réglé")
+            fait.append(tr("InSim : déjà réglé"))
     except OSError as e:
-        fait.append(f"autoexec.lfs : ERREUR {e}")
+        fait.append(tr("autoexec.lfs : ERREUR %s") % e)
     cfg = os.path.join(dossier, "cfg.txt")
     if lfs_lance:
-        fait.append("cfg.txt PAS modifié : fermez LFS puis recommencez (LFS réécrit ce fichier en quittant)")
+        fait.append(tr("cfg.txt PAS modifié : fermez LFS puis recommencez (LFS réécrit ce fichier en quittant)"))
     else:
         try:
             lignes = open(cfg, encoding="latin-1").read().splitlines()
             ancien = next((l for l in lignes if l.startswith("OutGauge Port")), None)
             mode = next((l for l in lignes if l.startswith("OutGauge Mode")), "")
             if ancien and not mode.endswith(" 0") and ancien.split()[-1] != str(port_outgauge):
-                fait.append(f"ATTENTION : OutGauge servait déjà ({ancien}) ; ajoutez ce port dans "
-                            f"« relais_outgauge » de reglages.json pour que l'autre programme le reçoive encore")
+                fait.append(tr("ATTENTION : OutGauge servait déjà (%s) ; ajoutez ce port dans « relais_outgauge » "
+                               "de reglages.json pour que l'autre programme le reçoive encore") % ancien)
             if not os.path.exists(cfg + ".avant-rc-dash"):     # copie de l'original, une seule fois
                 open(cfg + ".avant-rc-dash", "w", encoding="latin-1").write("\n".join(lignes) + "\n")
             for cle, val in (("OutGauge Mode", 2), ("OutGauge Delay", 1), ("OutGauge IP", "127.0.0.1"),
                              ("OutGauge Port", port_outgauge), ("OutGauge ID", 0)):
                 _remplacer(lignes, cle, val)
             open(cfg, "w", encoding="latin-1").write("\n".join(lignes) + "\n")
-            fait.append(f"OutGauge envoyé à RC Dash (port {port_outgauge}) ; copie : cfg.txt.avant-rc-dash")
+            fait.append(tr("OutGauge envoyé à RC Dash (port %d) ; copie : cfg.txt.avant-rc-dash") % port_outgauge)
         except OSError as e:
-            fait.append(f"cfg.txt : ERREUR {e}")
+            fait.append(tr("cfg.txt : ERREUR %s") % e)
     return "\n".join(fait)
 
 
@@ -107,14 +108,14 @@ def configurer_lfs(tableau, message):
     racine = _tk()
     try:
         depart = "C:\\LFS" if os.path.isdir("C:\\LFS") else None
-        dossier = filedialog.askdirectory(parent=racine, title="Dossier de Live for Speed (celui qui contient LFS.exe)",
+        dossier = filedialog.askdirectory(parent=racine, title=tr("Dossier de Live for Speed (celui qui contient LFS.exe)"),
                                           initialdir=depart)
     finally:
         racine.destroy()
     if not dossier:
         return
     if not os.path.exists(os.path.join(dossier, "LFS.exe")):
-        message("LFS.exe n'est pas dans ce dossier.")
+        message(tr("LFS.exe n'est pas dans ce dossier."))
         return
     r = regler_lfs(dossier, tableau.R["insim_port"], tableau.R["outgauge_port"], lfs_lance())
     message(r)

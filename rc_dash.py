@@ -14,6 +14,8 @@ if sys.platform == "win32" and getattr(sys, "frozen", False):
 
 from rcdash.app import Tableau, WINDOWS  # noqa: E402
 from rcdash import outils  # noqa: E402
+from rcdash import langue  # noqa: E402
+from rcdash.langue import tr  # noqa: E402
 
 
 def actions(t, f):
@@ -30,22 +32,32 @@ def actions(t, f):
         f.visible = False
         t.sauver()
 
+    def langue_choisie(code):
+        def fn():
+            R["langue"] = code
+            langue.choisir(code)
+            t.sauver()
+        return fn
+
     return [
-        ("Verrouiller (les clics passent au jeu)   Ctrl+Alt+D", f.basculer_verrou, R["verrouille"]),
-        ("Plus grand", lambda: f.changer_echelle(1.1), False),
-        ("Plus petit", lambda: f.changer_echelle(1 / 1.1), False),
-        ("Remettre en bas au centre", recentrer, False),
+        (tr("Verrouiller (les clics passent au jeu)   Ctrl+Alt+D"), f.basculer_verrou, R["verrouille"]),
+        (tr("Plus grand"), lambda: f.changer_echelle(1.1), False),
+        (tr("Plus petit"), lambda: f.changer_echelle(1 / 1.1), False),
+        (tr("Remettre en bas au centre"), recentrer, False),
         None,
-        ("Banque et objectif…", lambda: f.dialogue(outils.saisir_argent), False),
-        ("Configurer LFS (InSim + OutGauge)…", lambda: f.dialogue(lambda: outils.configurer_lfs(t, f.message)), False),
+        (tr("Banque et objectif…"), lambda: f.dialogue(outils.saisir_argent), False),
+        (tr("Configurer LFS (InSim + OutGauge)…"), lambda: f.dialogue(lambda: outils.configurer_lfs(t, f.message)), False),
         None,
-        ("Phares auto la nuit (heure du jeu)", basculer("phares_auto"), R["phares_auto"]),
-        ("Phares coupés moteur arrêté", basculer("phares_contact"), R["phares_contact"]),
-        ("Cacher au garage", basculer("masquer_garage"), R["masquer_garage"]),
-        ("Enregistrer les zones lues (dépannage)", lambda: outils.enregistrer_zones(t), False),
+        (tr("Phares auto la nuit (heure du jeu)"), basculer("phares_auto"), R["phares_auto"]),
+        (tr("Phares coupés moteur arrêté"), basculer("phares_contact"), R["phares_contact"]),
+        (tr("Cacher au garage"), basculer("masquer_garage"), R["masquer_garage"]),
+        (tr("Enregistrer les zones lues (dépannage)"), lambda: outils.enregistrer_zones(t), False),
         None,
-        (t.etat_insim + (" · serveur : " + t.cruise.serveur if t.cruise.serveur else ""), None, False),
-        ("Quitter", f.quitter, False),
+        ("Français", langue_choisie("fr"), langue.LANGUE == "fr"),
+        ("English", langue_choisie("en"), langue.LANGUE == "en"),
+        None,
+        (t.etat_insim + (tr(" · serveur : ") + t.cruise.serveur if t.cruise.serveur else ""), None, False),
+        (tr("Quitter"), f.quitter, False),
     ]
 
 
@@ -54,7 +66,8 @@ def main():
         from rcdash import fenetre_win as fw
         fw.dpi_reel()
         if fw.deja_lance():
-            fw.message("RC Dash tourne déjà (Ctrl+Alt+D pour le déverrouiller).")
+            langue.choisir(langue.langue_systeme())
+            fw.message(tr("RC Dash tourne déjà (Ctrl+Alt+D pour le déverrouiller)."))
             return
         t = Tableau()
         f = None

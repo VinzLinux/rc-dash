@@ -46,6 +46,8 @@ from PIL import Image, ImageDraw, ImageFont  # noqa: E402
 
 from . import cruise as moteur_cruise  # noqa: E402
 from .temoins import symbole  # noqa: E402
+from . import langue  # noqa: E402
+from .langue import tr  # noqa: E402
 
 POLICES = os.path.join(dossier_programme(), "polices")
 POLICE = os.path.join(POLICES, "NotoSans-Bold.ttf")
@@ -53,6 +55,7 @@ POLICE_CHIFFRES = os.path.join(POLICES, "NotoSansMono-Bold.ttf")
 FICHIER_REGLAGES = os.path.join(DONNEES, "reglages.json")
 
 DEFAUT = {
+    "langue": "auto",               # auto (langue de Windows) / fr / en
     "insim_port": 29999,
     "outgauge_port": 30000,
     "relais_outgauge": [],          # autres programmes qui veulent OutGauge (SimHub…)
@@ -95,9 +98,10 @@ class Tableau:
             self.R.update(json.load(open(FICHIER_REGLAGES, encoding="utf-8")))
         except (OSError, ValueError):
             pass
+        langue.choisir(self.R.get("langue"))
         self.verrou = threading.Lock()
         self.sock = None
-        self.etat_insim = "LFS : en attente (tapez /insim %d dans LFS)" % self.R["insim_port"]
+        self.etat_insim = tr("LFS : en attente (tapez /insim %d dans LFS)") % self.R["insim_port"]
         self.en_jeu = False
         self.suivi = 0
         self.locaux = set()
@@ -161,7 +165,7 @@ class Tableau:
             try:
                 s = socket.create_connection(("127.0.0.1", self.R["insim_port"]), timeout=3)
             except OSError:
-                self.etat_insim = "LFS : en attente (tapez /insim %d dans LFS)" % self.R["insim_port"]
+                self.etat_insim = tr("LFS : en attente (tapez /insim %d dans LFS)") % self.R["insim_port"]
                 self.en_jeu = False
                 time.sleep(3)
                 continue
@@ -174,7 +178,7 @@ class Tableau:
                 s.settimeout(1)
                 with self.verrou:
                     self.sock = s
-                self.etat_insim = "LFS : connecté"
+                self.etat_insim = tr("LFS : connecté")
                 self.lire_insim(s)
             except OSError:
                 pass
@@ -407,9 +411,9 @@ class Tableau:
             d = ImageDraw.Draw(ecran)
             d.text((400, 110), "RC DASH", font=self.police(64), fill=(240, 240, 240), anchor="mm")
             d.text((400, 185), self.etat_insim, font=self.police(26), fill=(130, 130, 140), anchor="mm")
-            d.text((400, 230), "Glisser pour déplacer · molette = taille · clic droit = menu",
+            d.text((400, 230), tr("Glisser pour déplacer · molette = taille · clic droit = menu"),
                    font=self.police(22), fill=(130, 130, 140), anchor="mm")
-            d.text((400, 265), "Ctrl+Alt+D : verrouiller / déverrouiller",
+            d.text((400, 265), tr("Ctrl+Alt+D : verrouiller / déverrouiller"),
                    font=self.police(22), fill=(130, 130, 140), anchor="mm")
         return self.composer(ecran, og)
 
@@ -464,7 +468,7 @@ class Tableau:
                 coul = "#ffc800" if clig else "#1a1a1e"
             else:
                 coul = "#ff2d2d" if carbu < 10 else "#ffc800" if carbu < 20 else "#00dc5a"
-            texte = f"Carbu {carbu:.0f} %"
+            texte = f"{tr('Carbu')} {carbu:.0f} %"
             f = self.police(S(11))
             tw = d.textlength(texte, font=f) / e
             larg = ecr_w - 16 - tw - 8

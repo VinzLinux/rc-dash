@@ -28,6 +28,16 @@ from collections import deque
 
 from PIL import Image, ImageDraw, ImageFont
 
+try:
+    from . import langue as _langue
+    from .langue import tr
+except ImportError:                     # utilisé seul (sans RC Dash) : toujours en français
+    class _langue:
+        LANGUE = "fr"
+
+    def tr(t):
+        return t
+
 
 # --- OCR protégé (2026-12-15) -------------------------------------------------
 # tesseract active lui-même les exceptions flottantes (feenableexcept) : sur
@@ -122,7 +132,9 @@ NET_SERIE = 51800 - 1000 * ARRET_KM             # bonus long : série complète 
 
 
 def euros(v):
-    return "--" if v is None else f"{v:,.0f} €".replace(",", " ")
+    if v is None:
+        return "--"
+    return f"{v:,.0f} €" if _langue.LANGUE == "en" else f"{v:,.0f} €".replace(",", " ")
 
 
 def duree(h):
@@ -541,19 +553,19 @@ class Cruise:
         # ---- à gauche : argent + objectif (à la place du GPS, 21/12) ----
         a = self.argent()
         d.rounded_rectangle([20, 90, 300, 356], radius=18, outline=GRIS_FONCE, width=2)
-        d.text((160, 112), "ARGENT TOTAL", font=self.f_mini, fill=GRIS, anchor="mm")
+        d.text((160, 112), tr("ARGENT TOTAL"), font=self.f_mini, fill=GRIS, anchor="mm")
         d.text((160, 146), euros(a["total"]), font=self.f_moyen, fill=JAUNE, anchor="mm")
-        d.text((36, 184), "Banque", font=self.f_mini, fill=GRIS, anchor="lm")
+        d.text((36, 184), tr("Banque"), font=self.f_mini, fill=GRIS, anchor="lm")
         d.text((284, 184), euros(a["banque"]), font=self.f_mini, fill=BLANC, anchor="rm")
-        d.text((36, 212), "Sur moi", font=self.f_mini, fill=GRIS, anchor="lm")
+        d.text((36, 212), tr("Sur moi"), font=self.f_mini, fill=GRIS, anchor="lm")
         d.text((284, 212), euros(a["poche"]), font=self.f_mini, fill=BLANC, anchor="rm")
         if a["objectif"]:
             coul = VERT if a["part"] >= 1 else JAUNE
             d.line([36, 234, 284, 234], fill=GRIS_FONCE, width=2)
-            d.text((36, 258), self._court(d, a["nom"] or "Objectif", 170), font=self.f_petit, fill=BLANC, anchor="lm")
+            d.text((36, 258), self._court(d, a["nom"] or tr("Objectif"), 170), font=self.f_petit, fill=BLANC, anchor="lm")
             d.text((284, 258), f"{int(a['part'] * 100)} %", font=self.f_petit, fill=coul, anchor="rm")
             self._barre(d, 36, 280, 248, 18, a["part"], coul)
-            d.text((160, 326), "ATTEINT !" if a["part"] >= 1 else "reste " + euros(a["reste"]),
+            d.text((160, 326), tr("ATTEINT !") if a["part"] >= 1 else tr("reste") + " " + euros(a["reste"]),
                    font=self.f_mini, fill=coul if a["part"] >= 1 else GRIS, anchor="mm")
 
         # ---- à droite : serveur, vitesse, rapport ----
@@ -563,7 +575,7 @@ class Cruise:
             # bonus en cours à la place du nom du serveur (21/12)
             genre, pct, km, niveau = bonus
             coul = VERT if pct >= 90 else CYAN
-            etiquette = f"BONUS {genre}".strip() + (f" N{niveau}" if niveau else "")
+            etiquette = f"BONUS {genre}".strip() + (f" {tr('N')}{niveau}" if niveau else "")
             d.text((x0, 102), etiquette, font=self.f_mini, fill=GRIS, anchor="lm")
             xp = x0 + max(104, int(d.textlength(etiquette, font=self.f_mini)) + 12)
             d.text((xp, 102), f"{pct} %", font=self.f_petit, fill=coul, anchor="lm")
@@ -619,18 +631,18 @@ class Cruise:
 
         odo = self.valeur_barre("odo")
         if odo is not None:
-            case(395, "ODO", f"{odo:.1f}")
+            case(395, tr("ODO"), f"{odo:.1f}")
         else:
             km = self.distance_m / 1000
-            case(395, "TRAJET", f"{km:.1f}" if km < 100 else f"{km:.0f}")
+            case(395, tr("TRAJET"), f"{km:.1f}" if km < 100 else f"{km:.0f}")
         minutes = int((maintenant - self.arrivee) / 60)
-        case(560, "EN LIGNE", f"{minutes // 60}h{minutes % 60:02d}")
+        case(560, tr("EN LIGNE"), f"{minutes // 60}h{minutes % 60:02d}")
         if og:
             carbu = og[3] * 100
             coul = ROUGE if carbu < 10 else (JAUNE if carbu < 20 else BLANC)
-            case(715, "CARBU", f"{carbu:.0f}%", coul)
+            case(715, tr("CARBU"), f"{carbu:.0f}%", coul)
         else:
-            case(715, "CARBU", "--", GRIS)
+            case(715, tr("CARBU"), "--", GRIS)
 
     @staticmethod
     def _barre(d, x, y, larg, haut, part, coul):

@@ -22,7 +22,10 @@ Allez dans **[Releases](../../releases/latest)**, téléchargez `RC-Dash-Windows
 - Auto lights at night (in-game time), lights off when the engine stops
 - Hidden in the garage and on other servers; drag it anywhere, mouse wheel to resize, **Ctrl+Alt+D** to lock
 
+English or French (follows your Windows language, switch from the right-click menu).
 LFS must run **windowed or borderless fullscreen**. InSim (`/insim 29999`) and OutGauge (port 30000) are set up from the right-click menu.
+
+**Linux** (LFS under Wine/Proton): try `wine "RC Dash.exe"`, no guarantee — on Wayland the on-screen reading (money, bonus, ODO, limit) may not work.
 
 ## How it works / Fonctionnement
 

@@ -13,6 +13,7 @@ Un tableau de bord qui s'affiche par-dessus LFS quand vous roulez sur le serveur
   - phares auto : codes allumés la nuit (19:00 → 07:00, heure du jeu)
   - phares éteints quand on coupe le moteur
 Caché automatiquement au garage, sur les autres serveurs et quand LFS est fermé.
+En français ou en anglais (selon la langue de Windows ; clic droit → Français / English).
 
 
 1. INSTALLATION
@@ -39,6 +40,10 @@ est gardée : cfg.txt.avant-rc-dash).
 
 IMPORTANT : LFS doit être en mode FENÊTRÉ ou PLEIN ÉCRAN FENÊTRÉ (sans bordure),
 sinon le tableau de bord ne peut pas s'afficher par-dessus le jeu.
+
+LINUX (LFS sous Wine / Proton) : à essayer avec  wine "RC Dash.exe" , sans garantie.
+Sur un bureau Wayland, l'argent, le bonus, l'ODO et la limitation peuvent rester vides
+(capture d'écran refusée) ; le reste marche.
 
 
 3. UTILISATION
