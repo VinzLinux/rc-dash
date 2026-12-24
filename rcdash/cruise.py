@@ -97,7 +97,7 @@ NOIR, BLANC, GRIS, GRIS_FONCE = (0, 0, 0), (240, 240, 240), (130, 130, 140), (45
 VERT, JAUNE, ORANGE, ROUGE, BLEU = (0, 220, 90), (255, 200, 0), (255, 130, 0), (255, 45, 45), (60, 140, 255)
 CYAN = (0, 200, 230)
 
-PSEUDO = "\0"                     # RC Dash : page sapin non utilisée
+PSEUDO = "\0"                     # RC Dash : nom du joueur local, donné par InSim (IS_NPL)
 
 # heure du jeu sur RC (cycle jour/nuit LFS 0.8D, 22/12) : pas dans InSim, réglée par /time (admin).
 # Mesurée sur le panneau de la piste : le temps du jeu va 24 fois plus vite (1 jour = 1 h réelle).
@@ -428,7 +428,7 @@ class Cruise:
     def _sapin_message(self, texte):
         """« Pilote@Exemple claimed the Christmas tree bonus of 2,100 € for driving 210 km today! »"""
         t = texte.lower()
-        if "claimed the christmas tree bonus" in t and PSEUDO in t.split(" claimed ")[0].replace(" ", ""):
+        if "claimed the christmas tree bonus" in t and PSEUDO and PSEUDO in t.split(" claimed ")[0].replace(" ", ""):
             self._nouveau_jour()
             self.sapin["reclame"] = True
             self._ecrire_sapin()
@@ -530,7 +530,7 @@ class Cruise:
         elif maintenant - self.dernier_msg < 4 and clignote:
             d.rectangle([0, 0, 799, 72], fill=ORANGE)
 
-        pages = self.pages()
+        pages = getattr(self, "liste_pages", None) or self.pages()
         page %= len(pages)
         if pages[page] == "objectif":
             self.page_objectif(d)
@@ -541,7 +541,7 @@ class Cruise:
         else:
             self.page_cruise(d, suivi, vitesse, nb_joueurs, og)
         # points de page (RC Dash : une seule page, pas de points)
-        for i in range(len(pages) if getattr(self, "points_page", True) else 0):
+        for i in range(len(pages) if getattr(self, "points_page", True) and len(pages) > 1 else 0):
             c = BLANC if i == page else GRIS_FONCE
             px = 400 - 9 * (len(pages) - 1) + 18 * i
             d.ellipse([px - 5, 362, px + 5, 372], fill=c)
@@ -657,23 +657,23 @@ class Cruise:
     def page_objectif(self, d):
         a = self.argent()
         coul = VERT if a["part"] >= 1 else JAUNE
-        d.text((30, 106), "OBJECTIF  " + self._court(d, a["nom"], 300), font=self.f_petit, fill=GRIS, anchor="lm")
+        d.text((30, 106), tr("OBJECTIF") + "  " + self._court(d, a["nom"], 300), font=self.f_petit, fill=GRIS, anchor="lm")
         d.text((770, 106), euros(a["objectif"]), font=self.f_petit, fill=BLANC, anchor="rm")
         d.text((30, 158), euros(a["total"]), font=self.f_rapport, fill=coul, anchor="lm")
         d.text((770, 158), f"{int(a['part'] * 100)} %", font=self.f_rapport, fill=coul, anchor="rm")
         self._barre(d, 30, 202, 740, 26, a["part"], coul)
-        for x, titre, v in ((30, "BANQUE", a["banque"]), (290, "SUR MOI", a["poche"]), (550, "RESTE", a["reste"])):
+        for x, titre, v in ((30, tr("BANQUE"), a["banque"]), (290, tr("SUR MOI"), a["poche"]), (550, tr("RESTE"), a["reste"])):
             d.text((x, 250), titre, font=self.f_mini, fill=GRIS, anchor="lm")
             d.text((x, 280), euros(v), font=self.f_moyen, fill=BLANC, anchor="lm")
         if a["reste"] > 0:
             km = a["reste"] / NET_STANDARD_KM
             series = math.ceil(a["reste"] / NET_SERIE)
-            d.text((30, 314), f"Bonus standard : environ {km:.0f} km · {duree(km / KM_H)}",
+            d.text((30, 314), tr("Bonus standard : environ %d km · %s") % (round(km), duree(km / KM_H)),
                    font=self.f_mini, fill=GRIS, anchor="lm")
-            d.text((30, 342), f"Bonus long : {series} série{'s' if series > 1 else ''} de 1000 km · {duree(series * 1000 / KM_H)}",
+            d.text((30, 342), tr("Bonus long : %d série(s) de 1000 km · %s") % (series, duree(series * 1000 / KM_H)),
                    font=self.f_mini, fill=GRIS, anchor="lm")
         elif a["objectif"]:
-            d.text((400, 330), "OBJECTIF ATTEINT !", font=self.f_petit, fill=VERT, anchor="mm")
+            d.text((400, 330), tr("OBJECTIF ATTEINT !"), font=self.f_petit, fill=VERT, anchor="mm")
 
     def page_sapin(self, d):
         """Bonus de Noël : le jour J, rouler J × 10 km rapporte J × 100 €."""
@@ -705,7 +705,7 @@ class Cruise:
         # à droite : km du jour et gain
         x0, x1 = 250, 770
         coul = VERT if part >= 1 else JAUNE
-        d.text((x0, 106), "SAPIN DU " + time.strftime("%d/%m", time.gmtime()), font=self.f_petit, fill=GRIS, anchor="lm")
+        d.text((x0, 106), tr("SAPIN DU ") + time.strftime("%d/%m", time.gmtime()), font=self.f_petit, fill=GRIS, anchor="lm")
         d.text((x1, 106), euros(jour * 100), font=self.f_moyen, fill=coul, anchor="rm")
         fait = f"{but if reclame else min(int(km), 9999)}"
         d.text((x0, 172), fait, font=self.f_rapport, fill=coul, anchor="lm")
@@ -713,22 +713,22 @@ class Cruise:
         d.text((x1, 180), f"{int(part * 100)} %", font=self.f_moyen, fill=coul, anchor="rm")
         self._barre(d, x0, 218, x1 - x0, 24, part, coul)
         if reclame:
-            d.text((x0, 276), "BONUS REÇU !", font=self.f_moyen, fill=VERT, anchor="lm")
+            d.text((x0, 276), tr("BONUS REÇU !"), font=self.f_moyen, fill=VERT, anchor="lm")
         elif part >= 1:
-            d.text((x0, 276), "KM FAITS : À RÉCLAMER !", font=self.f_moyen, fill=VERT, anchor="lm")
+            d.text((x0, 276), tr("KM FAITS : À RÉCLAMER !"), font=self.f_moyen, fill=VERT, anchor="lm")
         else:
             reste = but - km
-            d.text((x0, 276), f"reste {math.ceil(reste)} km · {duree(reste / KM_H)}", font=self.f_moyen, fill=BLANC, anchor="lm")
+            d.text((x0, 276), tr("reste %d km · %s") % (math.ceil(reste), duree(reste / KM_H)), font=self.f_moyen, fill=BLANC, anchor="lm")
         demain = time.gmtime(time.time() + 86400)
         if demain.tm_mon == 12:
-            d.text((x0, 326), f"Demain : {demain.tm_mday * 10} km = {euros(demain.tm_mday * 100)}",
+            d.text((x0, 326), tr("Demain : %d km = %s") % (demain.tm_mday * 10, euros(demain.tm_mday * 100)),
                    font=self.f_mini, fill=GRIS, anchor="lm")
 
     def page_messages(self, d):
-        d.text((30, 106), "MESSAGES DU SERVEUR", font=self.f_petit, fill=GRIS, anchor="lm")
+        d.text((30, 106), tr("MESSAGES DU SERVEUR"), font=self.f_petit, fill=GRIS, anchor="lm")
         d.text((770, 106), (self.serveur or "")[:20], font=self.f_mini, fill=GRIS_FONCE, anchor="rm")
         if not self.messages:
-            d.text((400, 230), "aucun message pour l'instant", font=self.f_petit, fill=GRIS_FONCE, anchor="mm")
+            d.text((400, 230), tr("aucun message pour l'instant"), font=self.f_petit, fill=GRIS_FONCE, anchor="mm")
             return
         # du plus récent (en haut, blanc) au plus ancien, avec retour à la ligne
         lignes = []

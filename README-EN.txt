@@ -84,3 +84,10 @@ straight from the server bar.
 
 Settings and money: folder %APPDATA%\RC-Dash
 Screen text reading: Tesseract OCR (Apache 2.0), Noto fonts (OFL).
+
+PAGES (v1.4)
+------------
+Cruise, Goal, Christmas tree bonus (December only) and Server messages.
+Next page: Windows Ctrl+Alt+P (or "RC Dash.exe --page"), Linux "rc-dash --page" or a click on the
+unlocked dash, and in LFS type  /o page  (you can put it on an LFS message key).
+Pick the pages you want in the right-click menu.

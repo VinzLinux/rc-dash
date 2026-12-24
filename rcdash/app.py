@@ -18,7 +18,7 @@ import threading
 import time
 
 WINDOWS = sys.platform == "win32"
-VERSION = "1.3.3"
+VERSION = "1.4.0"
 
 
 def dossier_programme():
@@ -74,7 +74,9 @@ DEFAUT = {
     "rupteurs": {},                 # régime maxi appris par voiture
     "barre_zone": None,             # zones de lecture forcées [x, y, l, h] (None = calcul auto)
     "lieu_zone": None,
-    "dossier_lfs": None,            # dossier de LFS (choisi dans « Configurer LFS »)
+    "dossier_lfs": None,
+    "pages": ["cruise", "objectif", "sapin", "messages"],   # pages du dash (sapin : en décembre seulement)
+    "raccourci_page": "Ctrl+Alt+P",  # Windows : touche « page suivante » (Linux : rc-dash --page)            # dossier de LFS (choisi dans « Configurer LFS »)
 }
 
 ISS_GAME = 1
@@ -114,7 +116,9 @@ class Tableau:
         self.demarrage = time.monotonic()
         self.port_occupe = None         # port OutGauge de RC Dash pris par un autre programme
         self.port_lie = None            # port OutGauge réellement écouté par RC Dash
-        self.a_recentrer = False        # Linux : écran du jeu changé → la fenêtre se replace
+        self.a_recentrer = False
+        self.page = 0                   # page affichée (parmi pages_actives())
+        self.page_depuis = 0.0          # heure du dernier changement (nom de la page affiché 2 s)        # Linux : écran du jeu changé → la fenêtre se replace
         self.any_depuis = None
         self.tete = "off"               # phares commandés par RC Dash : off / side / low / high
         self.ffog = self.rfog = False
@@ -139,6 +143,27 @@ class Tableau:
             os.replace(tmp, FICHIER_REGLAGES)
         except OSError:
             pass
+
+    # ---------- pages ----------
+
+    def pages_actives(self):
+        voulues = self.R.get("pages") or ["cruise"]
+        res = [p for p in self.cruise.pages() if p == "cruise" or p in voulues]
+        return res or ["cruise"]
+
+    def page_suivante(self):
+        self.page = (self.page + 1) % len(self.pages_actives())
+        self.page_depuis = time.monotonic()
+
+    def basculer_page(self, nom):
+        pages = list(self.R.get("pages") or ["cruise"])
+        if nom in pages:
+            pages.remove(nom)
+        else:
+            pages.append(nom)
+        self.R["pages"] = pages
+        self.page = 0
+        self.sauver()
 
     def ecran_du_partage(self, ecran):
         """Linux GNOME/KDE : l'écran choisi dans la fenêtre de partage est celui de LFS."""
@@ -244,7 +269,11 @@ class Tableau:
                 elif t == 10:                               # IS_ISM
                     self.cruise.sur_ism(p)
                 elif t == 11:                               # IS_MSO
-                    self.cruise.sur_mso(p)
+                    texte = p[8:].split(b"\0")[0].decode("latin-1", "replace").strip().lower()
+                    if p[6] == 3 and texte in ("page", "rcdash page", "rc page", "rcpage"):
+                        self.page_suivante()                # « /o page » tapé dans LFS (ou touche de message)
+                    else:
+                        self.cruise.sur_mso(p)
                 elif t == 5:                                # IS_STA
                     flags = struct.unpack_from("<H", p, 8)[0]
                     self.en_jeu = bool(flags & ISS_GAME)
@@ -254,6 +283,10 @@ class Tableau:
                         self.locaux.discard(p[3])
                     else:
                         self.locaux.add(p[3])
+                        # nom du joueur local : pour reconnaître SON bonus du sapin dans les messages
+                        nom = moteur_cruise.sans_codes(p[8:32].split(b"\0")[0].decode("latin-1", "replace"))
+                        if nom:
+                            moteur_cruise.PSEUDO = nom.lower().replace(" ", "")
                 elif t in (22, 23):                         # IS_PLP / IS_PLL
                     self.cruise.retirer(p[3])
                 elif t == 38:                               # IS_MCI
@@ -583,7 +616,11 @@ class Tableau:
         if not visible and not forcer:
             return None
         if self.actif():
-            ecran = self.cruise.dessiner(0, self.suivi, self.vitesse, 0).crop((0, 72, 800, 378))
+            actives = self.pages_actives()
+            self.page %= len(actives)
+            self.cruise.liste_pages = actives
+            self.cruise.points_page = True
+            ecran = self.cruise.dessiner(self.page, self.suivi, self.vitesse, 0).crop((0, 72, 800, 378))
         else:
             ecran = Image.new("RGB", (800, 306), (0, 0, 0))
             d = ImageDraw.Draw(ecran)

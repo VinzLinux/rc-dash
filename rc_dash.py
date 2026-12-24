@@ -20,6 +20,18 @@ from rcdash import langue  # noqa: E402
 from rcdash.langue import tr  # noqa: E402
 
 
+def aide_page(R):
+    if WINDOWS:
+        ici = tr("• Raccourci clavier : %s (changeable : « raccourci_page » dans reglages.json)\n"
+                 "• Ou lancer « RC Dash.exe --page » (Stream Deck, logiciel du volant…)") % R.get("raccourci_page")
+    else:
+        ici = tr("• Commande : rc-dash --page — à mettre sur un raccourci clavier du bureau,\n"
+                 "  une touche de Stream Deck, etc.\n• Ou un simple clic sur le dash quand il est déverrouillé")
+    return tr("Changer de page (Cruise, Objectif, Sapin en décembre, Messages) :\n\n") + ici + tr(
+        "\n• Dans LFS : taper  /o page  (peut aller sur une touche de message de LFS, ex. Ctrl+F12,\n"
+        "  et donc sur un bouton du volant si LFS ou son logiciel le permet)")
+
+
 def dialogues(f):
     """Petites fenêtres : tkinter sous Windows (et aperçu), GTK pour la vraie fenêtre Linux."""
     if not WINDOWS and hasattr(f, "w"):
@@ -72,6 +84,12 @@ def actions(t, f):
         (tr("Plus grand"), lambda: f.changer_echelle(1.1), False),
         (tr("Plus petit"), lambda: f.changer_echelle(1 / 1.1), False),
         (tr("Remettre en bas au centre"), recentrer, False),
+        None,
+        (tr("Page suivante"), t.page_suivante, False),
+        (tr("Page : Objectif"), lambda: t.basculer_page("objectif"), "objectif" in (R.get("pages") or [])),
+        (tr("Page : Sapin de Noël (décembre)"), lambda: t.basculer_page("sapin"), "sapin" in (R.get("pages") or [])),
+        (tr("Page : Messages du serveur"), lambda: t.basculer_page("messages"), "messages" in (R.get("pages") or [])),
+        (tr("Bouton « page suivante »…"), lambda: f.message(aide_page(R)), False),
         *lignes_ecran,
         None,
         (tr("Banque et objectif…"), lambda: f.dialogue(dialogues(f).saisir_argent), False),
@@ -95,6 +113,9 @@ def main():
     if WINDOWS:
         from rcdash import fenetre_win as fw
         fw.dpi_reel()
+        if "--page" in sys.argv:                 # bouton « page suivante » (raccourci, Stream Deck…)
+            fw.envoyer_page()
+            return
         if fw.deja_lance():
             langue.choisir(langue.langue_systeme())
             fw.message(tr("RC Dash tourne déjà (Ctrl+Alt+D pour le déverrouiller)."))
@@ -120,8 +141,9 @@ def main_linux():
     if "--version" in sys.argv:
         print("RC Dash", VERSION)
         return
-    if "--basculer" in sys.argv or "--quitter" in sys.argv:
-        if not fg.envoyer_instance("quitter" if "--quitter" in sys.argv else "basculer"):
+    if "--basculer" in sys.argv or "--quitter" in sys.argv or "--page" in sys.argv:
+        ordre = "quitter" if "--quitter" in sys.argv else "page" if "--page" in sys.argv else "basculer"
+        if not fg.envoyer_instance(ordre):
             langue.choisir(langue.langue_systeme())
             print(tr("RC Dash ne tourne pas (lancez-le d'abord : rc-dash &)."))
         return

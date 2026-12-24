@@ -82,3 +82,10 @@ lu directement dans la barre du serveur.
 
 Réglages et argent : dossier %APPDATA%\RC-Dash
 Lecture du texte à l'écran : Tesseract OCR (Apache 2.0), polices Noto (OFL).
+
+PAGES (v1.4)
+------------
+Cruise, Objectif, Sapin de Noël (en décembre seulement) et Messages du serveur.
+Page suivante : Windows Ctrl+Alt+P (ou « RC Dash.exe --page »), Linux « rc-dash --page » ou un clic
+sur le dash déverrouillé, et dans LFS taper  /o page  (peut aller sur une touche de message de LFS).
+Choisir les pages voulues dans le menu du clic droit.

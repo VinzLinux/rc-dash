@@ -53,6 +53,33 @@ EN = {
     "Déverrouillé : glisser pour déplacer, molette = taille, clic droit = menu.":
         "Unlocked: drag to move, mouse wheel = size, right-click = menu.",
     "Annuler": "Cancel",
+    # pages (v1.4)
+    "OBJECTIF": "GOAL", "BANQUE": "BANK", "SUR MOI": "CASH", "RESTE": "LEFT",
+    "Bonus standard : environ %d km · %s": "Standard bonus: about %d km · %s",
+    "Bonus long : %d série(s) de 1000 km · %s": "Long bonus: %d run(s) of 1000 km · %s",
+    "OBJECTIF ATTEINT !": "GOAL REACHED!",
+    "SAPIN DU ": "XMAS TREE ", "BONUS REÇU !": "BONUS CLAIMED!", "KM FAITS : À RÉCLAMER !": "KM DONE: CLAIM IT!",
+    "reste %d km · %s": "%d km left · %s", "Demain : %d km = %s": "Tomorrow: %d km = %s",
+    "MESSAGES DU SERVEUR": "SERVER MESSAGES", "aucun message pour l'instant": "no messages yet",
+    "Page suivante": "Next page",
+    "Page : Objectif": "Page: Goal",
+    "Page : Sapin de Noël (décembre)": "Page: Christmas tree (December)",
+    "Page : Messages du serveur": "Page: Server messages",
+    "Bouton « page suivante »…": "\"Next page\" button…",
+    "• Raccourci clavier : %s (changeable : « raccourci_page » dans reglages.json)\n"
+    "• Ou lancer « RC Dash.exe --page » (Stream Deck, logiciel du volant…)":
+        "• Keyboard shortcut: %s (change it: \"raccourci_page\" in reglages.json)\n"
+        "• Or run \"RC Dash.exe --page\" (Stream Deck, wheel software…)",
+    "• Commande : rc-dash --page — à mettre sur un raccourci clavier du bureau,\n"
+    "  une touche de Stream Deck, etc.\n• Ou un simple clic sur le dash quand il est déverrouillé":
+        "• Command: rc-dash --page, bind it to a desktop keyboard shortcut,\n"
+        "  a Stream Deck key, etc.\n• Or a simple click on the dash when it is unlocked",
+    "Changer de page (Cruise, Objectif, Sapin en décembre, Messages) :\n\n":
+        "Change page (Cruise, Goal, Christmas tree in December, Messages):\n\n",
+    "\n• Dans LFS : taper  /o page  (peut aller sur une touche de message de LFS, ex. Ctrl+F12,\n"
+    "  et donc sur un bouton du volant si LFS ou son logiciel le permet)":
+        "\n• In LFS: type  /o page  (you can put it on an LFS message key, e.g. Ctrl+F12,\n"
+        "  and so on a wheel button if LFS or your wheel software allows it)",
     "RC Dash ne tourne pas (lancez-le d'abord : rc-dash &).": "RC Dash is not running (start it first: rc-dash &).",
     "RC Dash est verrouillé : relancez-le (ou « rc-dash --basculer ») pour le déverrouiller.":
         "RC Dash is locked: launch it again (or \"rc-dash --basculer\") to unlock it.",

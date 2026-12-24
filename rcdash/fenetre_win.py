@@ -68,6 +68,8 @@ user32.AppendMenuW.argtypes = [W.HMENU, W.UINT, ctypes.c_size_t, W.LPCWSTR]
 user32.SetWindowPos.argtypes = [W.HWND, W.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, W.UINT]
 user32.MessageBoxW.argtypes = [W.HWND, W.LPCWSTR, W.LPCWSTR, W.UINT]
 user32.PostMessageW.argtypes = [W.HWND, W.UINT, W.WPARAM, W.LPARAM]
+user32.FindWindowW.argtypes = [W.LPCWSTR, W.LPCWSTR]
+user32.FindWindowW.restype = W.HWND
 gdi32.CreateDIBSection.argtypes = [W.HDC, ctypes.c_void_p, W.UINT, ctypes.POINTER(ctypes.c_void_p), W.HANDLE, W.DWORD]
 gdi32.CreateDIBSection.restype = W.HBITMAP
 gdi32.SelectObject.argtypes = [W.HDC, W.HGDIOBJ]
@@ -88,6 +90,38 @@ def dpi_reel():
             user32.SetProcessDPIAware()
         except Exception:
             pass
+
+
+def touche(texte):
+    """« Ctrl+Alt+P » → (modificateurs, code de touche) pour RegisterHotKey ; None si illisible."""
+    mods, vk = 0, None
+    for morceau in texte.replace(" ", "").split("+"):
+        m = morceau.lower()
+        if m in ("ctrl", "control"):
+            mods |= MOD_CONTROL
+        elif m == "alt":
+            mods |= MOD_ALT
+        elif m in ("shift", "maj"):
+            mods |= 4
+        elif m in ("win", "super"):
+            mods |= 8
+        elif len(m) == 1 and m.isalnum():
+            vk = ord(m.upper())
+        elif m.startswith("f") and m[1:].isdigit() and 1 <= int(m[1:]) <= 24:
+            vk = 0x6F + int(m[1:])
+        elif m.startswith("num") and m[3:].isdigit() and len(m) == 4:
+            vk = 0x60 + int(m[3:])                  # pavé numérique
+        else:
+            return None
+    return (mods, vk) if vk else None
+
+
+def envoyer_page():
+    """2e lancement avec --page : la fenêtre déjà ouverte passe à la page suivante."""
+    h = user32.FindWindowW("RCDashFenetre", None)
+    if h:
+        user32.PostMessageW(h, WM_APP + 1, 0, 0)
+    return bool(h)
 
 
 def deja_lance():
@@ -120,6 +154,9 @@ class Fenetre:
             "RCDashFenetre", "RC Dash", WS_POPUP, int(x), int(y), 10, 10, None, None, hinst, None)
         self.appliquer_verrou()
         user32.RegisterHotKey(self.hwnd, 1, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, ord("D"))
+        t = touche(self.t.R.get("raccourci_page") or "")
+        if t:
+            user32.RegisterHotKey(self.hwnd, 2, t[0] | MOD_NOREPEAT, t[1])
         user32.SetTimer(self.hwnd, 1, 100, None)
 
     # ---------- état ----------
@@ -234,10 +271,16 @@ class Fenetre:
                 self.changer_echelle(1.08 if cran > 0 else 1 / 1.08)
                 return 0
             if msg == WM_HOTKEY:
-                self.basculer_verrou()
+                if wp == 2:
+                    self.t.page_suivante()
+                else:
+                    self.basculer_verrou()
                 return 0
             if msg == WM_APP:
                 self.tick()
+                return 0
+            if msg == WM_APP + 1:                   # « RC Dash.exe --page » lancé à côté
+                self.t.page_suivante()
                 return 0
             if msg == WM_DESTROY:
                 user32.PostQuitMessage(0)

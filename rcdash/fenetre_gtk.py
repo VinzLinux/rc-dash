@@ -199,7 +199,9 @@ class Fenetre:
 
     def ordre(self, texte):
         """Ordre d'une autre instance (relance de RC Dash)."""
-        if texte.startswith("basculer"):
+        if texte.startswith("page"):
+            self.t.page_suivante()
+        elif texte.startswith("basculer"):
             self.GLib.idle_add(lambda: (self.basculer_verrou(), False)[1])
         elif texte.startswith("quitter"):
             self.GLib.idle_add(lambda: (self.quitter(), False)[1])
@@ -304,7 +306,11 @@ class Fenetre:
 
     def relache(self, _w, e):
         if self.glisse and e.button == 1:
+            xr, yr = self.glisse[0], self.glisse[1]
             self.glisse = None
+            if abs(e.x_root - xr) < 4 and abs(e.y_root - yr) < 4 and list(self.pos) == list(self.t.R["position"] or []):
+                self.t.page_suivante()              # simple clic = page suivante
+                return True
             self.t.R["position"] = list(self.pos)
             self.t.sauver()
         return True
