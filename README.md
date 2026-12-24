@@ -27,6 +27,7 @@ rc-dash
 - Rev bar, fuel gauge (flashes yellow below 5 %)
 - Warning lights: indicators, lights, fog lights, engine off / damaged, handbrake
 - Auto lights at night (in-game time), lights off when the engine stops
+- LFS **windowed or full screen** (v1.4.1): the server bar and the Location box are found on screen automatically
 - **Pages** (v1.4): Cruise, Goal, **Christmas tree bonus** (December), Server messages; next page with a button:
   Windows **Ctrl+Alt+P** (or `RC Dash.exe --page`), Linux `rc-dash --page` or a click on the unlocked dash,
   and in LFS `/o page` (can go on an LFS message key). Choose the pages from the right-click menu.

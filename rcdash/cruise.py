@@ -311,6 +311,80 @@ class Cruise:
         except OSError as e:
             print("poche cruise :", e, flush=True)
 
+    # ---------- LFS en fenêtre : retrouver la barre et le cadre « Location » dans l'image (v1.4.1) ----------
+
+    def localiser(self):
+        """Cherche la barre du serveur (« Cash: » en rouge) sur tout l'écran du jeu, et en déduit
+        la zone de la barre et celle du cadre « Location ». Marche LFS en plein écran ou en fenêtre.
+        Renvoie True si la barre est trouvée (zones mises à jour)."""
+        import numpy as np
+        ex, ey, ew, eh = self.ecran_jeu
+        a = np.asarray(capture(ex, ey, ew, eh).convert("RGB")).astype(np.int16)
+        r, g, b = a[..., 0], a[..., 1], a[..., 2]
+        rouge = (r > 170) & (g < 90) & (b < 90)
+        lignes = rouge.sum(axis=1)
+        y, bandes = 0, []
+        while y < len(lignes) and len(bandes) < 12:          # bandes de texte rouge, de haut en bas
+            if lignes[y] >= 2:
+                y0 = y
+                while y < len(lignes) and lignes[y] >= 1:
+                    y += 1
+                xs = np.nonzero(rouge[y0:y].any(axis=0))[0]
+                h = y - y0
+                if 6 <= h <= 60 and xs[-1] - xs[0] > 25 * h:   # longue ligne de texte : candidate
+                    bandes.append((y0, h, xs[0], xs[-1]))
+            y += 1
+        for y0, h, x0, x1 in bandes:
+            k = h / 13                                          # 13 px de haut en 1080p
+            zone = (ex + max(0, round(x0 - 40 * k)), ey + max(0, round(y0 - 5 * k)),
+                    min(round(1300 * k), ew - max(0, round(x0 - 40 * k))), max(12, round(24 * k)))
+            try:
+                gris = np.asarray(capture(*zone)).max(axis=2)
+                nb = Image.fromarray((255 - np.clip((gris.astype(int) - 140) * 255 // 115, 0, 255)).astype("uint8"))
+                if not re.search(r"Cash", ocr_tesseract(nb, 7)):
+                    continue
+            except Exception:
+                continue
+            self.barre_zone = zone
+            # cadre « Location » : bandeau gris clair au bord gauche de la fenêtre, ~523 px sous la barre
+            haut, bas = y0 + round(420 * k), min(eh, y0 + round(600 * k))   # k approché : marge large
+            gris_clair = ((abs(r - g) < 10) & (abs(g - b) < 10) & (r > 125) & (r < 180))[haut:bas]
+            meilleur = None
+            gauche = gris_clair[:, :max(1, int(x0))]           # le cadre est à gauche du texte de la barre
+            for dy in range(gauche.shape[0]):
+                xs = np.nonzero(gauche[dy])[0]
+                if len(xs) < 150 * k:
+                    continue
+                coupures = np.nonzero(np.diff(xs) > 3)[0]
+                debuts = np.concatenate(([0], coupures + 1))
+                fins = np.concatenate((coupures, [len(xs) - 1]))
+                for d, f in zip(debuts, fins):                  # morceau de la longueur du bandeau (~218 px)
+                    long_ = xs[f] - xs[d]
+                    # le plus long gagne : les lignes coupées par le mot « Location » sont plus courtes
+                    if 140 * k <= long_ <= 300 * k and (not meilleur or long_ > meilleur[2] + 2):
+                        meilleur = (haut + dy, xs[d], long_)
+            if meilleur:
+                ly, lx, _ = meilleur
+                # 1re ligne trouvée = souvent sous le mot « Location » : remonter et descendre le bandeau
+                while ly - 1 >= haut and gris_clair[ly - 1 - haut, lx + 3]:
+                    ly -= 1
+                bas_b = ly
+                while bas_b + 1 < bas and gris_clair[bas_b + 1 - haut, lx + 3]:
+                    bas_b += 1
+                kk = (bas_b - ly + 1) / 19                      # bandeau : 19 px de haut en 1080p
+                kk = kk if 0.4 * k < kk < 2.5 * k else k
+                self.lieu_zone = (ex + max(0, round(lx - 20 * kk)), ey + bas_b + round(7 * kk),
+                                  round(280 * kk), round(65 * kk))
+            else:
+                # pas de cadre visible : fenêtre 16:9 supposée, centrée sur la barre (texte centré)
+                centre = x0 + 415 * k
+                self.lieu_zone = (ex + max(0, round(centre - 960 * k)), ey + y0 + round(551 * k),
+                                  round(280 * k), round(65 * k))
+            print("zones trouvées : barre", self.barre_zone, "· lieu", self.lieu_zone,
+                  "(cadre vu)" if meilleur else "(cadre supposé)", flush=True)
+            return True
+        return False
+
     def _lire_barre(self):
         """Toutes les 2 s, tant que l'écran Cruise est affiché : OCR de la barre
         « Cash: … - Distance: … km - Odo [VOITURE]: … km - Condition … ».
@@ -318,11 +392,21 @@ class Cruise:
         import numpy as np
         from PIL import ImageOps
         precedent = {}
+        ratees, derniere_recherche = 0, 0.0
         while True:
             time.sleep(2)
             if not self.actif() or time.monotonic() - self.vu_dessin > 3:
                 precedent = {}
                 continue
+            # barre pas lue 3 fois de suite (LFS en fenêtre, déplacée…) : on la cherche à l'écran
+            if (getattr(self, "zones_auto", False) and getattr(self, "ecran_jeu", None)
+                    and ratees >= 3 and time.monotonic() - derniere_recherche > 10):
+                derniere_recherche = time.monotonic()
+                try:
+                    if self.localiser():
+                        ratees = 0
+                except Exception as e:
+                    print("recherche de la barre :", e, flush=True)
             try:
                 a = np.asarray(capture(*self.barre_zone)).max(axis=2)
                 # niveaux de gris gardés : en noir et blanc pur, les 9 étaient lus 8 (21/12)
@@ -348,6 +432,7 @@ class Cruise:
             bonus = self._bonus(texte)
             if bonus:
                 lu["bonus"] = bonus
+            ratees = 0 if "cash" in lu else ratees + 1
             for cle, val in lu.items():
                 if self._confirme(cle, precedent.get(cle), val):
                     self.barre[cle] = (val, time.monotonic())
@@ -406,10 +491,20 @@ class Cruise:
     def _suivre_sapin(self, distance):
         change = self._nouveau_jour()
         s = self.sapin
-        # départ inconnu, ou incohérent (mauvaise lecture, > 1500 km) : on repart d'ici
-        if s.get("depart") is None or not 0 <= distance - s["depart"] <= 1500:
+        # départ inconnu : on part d'ici. Lecture incohérente (plus petite que le départ, ou + 1500 km) :
+        # ignorée — une seule lecture ratée remettait le sapin à zéro (24/12 à 01:43) — sauf si elle
+        # se répète 20 fois de suite (le compteur du serveur a vraiment changé).
+        if s.get("depart") is None:
             s["depart"] = distance
             change = True
+        elif not 0 <= distance - s["depart"] <= 1500 or distance < (s.get("dernier") or 0) - 1:
+            self.sapin_bizarre = getattr(self, "sapin_bizarre", 0) + 1
+            print("sapin : lecture incohérente ignorée", distance, "(départ", s["depart"], ")", flush=True)
+            if self.sapin_bizarre < 20:
+                return
+            s["depart"] = distance
+            change = True
+        self.sapin_bizarre = 0
         s["dernier"] = distance
         if change or abs(distance - self.sapin_ecrit) >= 0.5:
             self._ecrire_sapin()

@@ -18,7 +18,7 @@ import threading
 import time
 
 WINDOWS = sys.platform == "win32"
-VERSION = "1.4.0"
+VERSION = "1.4.1"
 
 
 def dossier_programme():
@@ -118,6 +118,8 @@ class Tableau:
         self.port_lie = None            # port OutGauge réellement écouté par RC Dash
         self.a_recentrer = False
         self.page = 0                   # page affichée (parmi pages_actives())
+        self.reco = None                # reconnexion automatique en cours (option cachée)
+        self.dernier_serveur = None
         self.page_depuis = 0.0          # heure du dernier changement (nom de la page affiché 2 s)        # Linux : écran du jeu changé → la fenêtre se replace
         self.any_depuis = None
         self.tete = "off"               # phares commandés par RC Dash : off / side / low / high
@@ -129,6 +131,8 @@ class Tableau:
         self.cruise = moteur_cruise.Cruise(POLICE, POLICE_CHIFFRES, mots=self.R["serveurs"],
                                            barre_zone=self.zone("barre"), lieu_zone=self.zone("lieu"))
         self.fonte = {}
+        self.cruise.ecran_jeu = list(self.ecran)
+        self.cruise.zones_auto = not (self.R.get("barre_zone") or self.R.get("lieu_zone"))
         self.cruise.points_page = False
         threading.Thread(target=self.boucle_insim, daemon=True).start()
         threading.Thread(target=self.boucle_outgauge, daemon=True).start()
@@ -181,6 +185,7 @@ class Tableau:
         self.ecran = list(ecran)
         self.cruise.barre_zone = self.zone("barre")
         self.cruise.lieu_zone = self.zone("lieu")
+        self.cruise.ecran_jeu = list(self.ecran)
         if not WINDOWS:
             from . import capture_linux
             m = capture_linux._methode
@@ -247,6 +252,47 @@ class Tableau:
             self.locaux.clear()
             time.sleep(2)
 
+    # Option cachée (pas dans le menu ni la notice) : "reconnexion_auto": true dans reglages.json.
+    # Après « connexion perdue », /join du serveur au bout de 30 s, puis toutes les 60 s (10 essais).
+    def connexion_perdue(self, p):
+        if not self.R.get("reconnexion_auto"):
+            return
+        texte = moteur_cruise.sans_codes(p[8:].split(b"\0")[0].decode("latin-1", "replace")).lower()
+        if not any(m in texte for m in ("hôte perdue", "hote perdue", "lost connection",
+                                         "connection lost", "connection to host lost")):
+            return
+        serveur = self.cruise.serveur or self.dernier_serveur
+        if serveur:
+            self.reco = {"serveur": serveur, "essais": 0, "prochain": time.monotonic() + 30}
+            print(f"connexion perdue : reconnexion à « {serveur} » dans 30 s", flush=True)
+
+    def reconnexion(self):
+        r = self.reco
+        if not r or self.cruise.serveur or time.monotonic() < r["prochain"]:
+            return
+        if r["essais"] >= 10:
+            print("reconnexion : abandon après 10 essais", flush=True)
+            self.reco = None
+            return
+        r["essais"] += 1
+        r["prochain"] = time.monotonic() + 60
+        print(f"reconnexion : essai {r['essais']} → /join {r['serveur']}", flush=True)
+        threading.Thread(target=self._rejoindre, args=(r["serveur"],), daemon=True).start()
+
+    def _rejoindre(self, serveur):
+        # /join ne marche que depuis l'écran d'entrée ; il remplit « Rejoindre partie spécifique »,
+        # puis Entrée (IS_SCH) valide (testé le 24/12)
+        for cmd in ("/entry", "/join " + serveur):
+            time.sleep(1)
+            self.envoyer_commande(cmd)
+            time.sleep(2)
+        with self.verrou:
+            if self.sock:
+                try:
+                    self.sock.sendall(bytes([2, 6, 0, 0, 13, 0, 0, 0]))   # IS_SCH : Entrée
+                except OSError:
+                    pass
+
     def lire_insim(self, s):
         tampon = b""
         while True:
@@ -256,7 +302,9 @@ class Tableau:
                     return
                 tampon += bloc
             except socket.timeout:
+                self.reconnexion()
                 continue
+            self.reconnexion()
             while tampon and len(tampon) >= tampon[0] * 4 > 0:
                 n = tampon[0] * 4
                 p, tampon = tampon[:n], tampon[n:]
@@ -268,7 +316,13 @@ class Tableau:
                     self.cruise.sur_mpe()
                 elif t == 10:                               # IS_ISM
                     self.cruise.sur_ism(p)
+                    if self.cruise.serveur:
+                        self.dernier_serveur = self.cruise.serveur
+                    if self.reco:
+                        print("reconnexion réussie :", self.cruise.serveur, flush=True)
+                        self.reco = None
                 elif t == 11:                               # IS_MSO
+                    self.connexion_perdue(p)
                     texte = p[8:].split(b"\0")[0].decode("latin-1", "replace").strip().lower()
                     if p[6] == 3 and texte in ("page", "rcdash page", "rc page", "rcpage"):
                         self.page_suivante()                # « /o page » tapé dans LFS (ou touche de message)

@@ -89,3 +89,8 @@ Cruise, Objectif, Sapin de Noël (en décembre seulement) et Messages du serveur
 Page suivante : Windows Ctrl+Alt+P (ou « RC Dash.exe --page »), Linux « rc-dash --page » ou un clic
 sur le dash déverrouillé, et dans LFS taper  /o page  (peut aller sur une touche de message de LFS).
 Choisir les pages voulues dans le menu du clic droit.
+
+LFS EN FENÊTRE (v1.4.1)
+-----------------------
+LFS peut être en fenêtre ou en plein écran : RC Dash retrouve tout seul la barre du serveur
+(Cash, Distance, Bonus) et le cadre Location sur l'écran du jeu.

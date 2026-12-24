@@ -91,3 +91,8 @@ Cruise, Goal, Christmas tree bonus (December only) and Server messages.
 Next page: Windows Ctrl+Alt+P (or "RC Dash.exe --page"), Linux "rc-dash --page" or a click on the
 unlocked dash, and in LFS type  /o page  (you can put it on an LFS message key).
 Pick the pages you want in the right-click menu.
+
+WINDOWED LFS (v1.4.1)
+---------------------
+LFS can be windowed or full screen: RC Dash finds the server bar (Cash, Distance, Bonus)
+and the Location box on the game screen by itself.
