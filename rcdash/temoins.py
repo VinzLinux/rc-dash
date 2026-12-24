@@ -14,11 +14,11 @@ SUR = 4
 def couleur(genre, allume):
     if not allume:
         return GRIS
-    return {"H": BLEU, "R": AMBRE, "M": ROUGE, "F": ROUGE}.get(genre, VERT)
+    return {"H": BLEU, "R": AMBRE, "L": AMBRE, "M": ROUGE, "F": ROUGE}.get(genre, VERT)
 
 
 def symbole(genre, allume, taille, interieur=False, police=None):
-    """Image RGBA carrée `taille` px du témoin `genre` (G D C H P B R M F)."""
+    """Image RGBA carrée `taille` px du témoin `genre` (G D C H P B R M F L)."""
     k = taille * SUR / 28
     img = Image.new("RGBA", (taille * SUR, taille * SUR), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
@@ -90,4 +90,10 @@ def symbole(genre, allume, taille, interieur=False, police=None):
         if police:
             f = ImageFont.truetype(police, round(10 * k))
             d.text((cx, cy + 0.5 * k), "P", font=f, fill=c, anchor="mm")
+    elif genre == "L":
+        # limiteur des stands : « PIT » dans un cadre arrondi
+        d.rounded_rectangle([*P(2, 6), *P(26, 22)], radius=4 * k, outline=c, width=max(1, round(2 * k)))
+        if police:
+            f = ImageFont.truetype(police, round(10 * k))
+            d.text(P(14, 14.5), "PIT", font=f, fill=c, anchor="mm")
     return img.resize((taille, taille), Image.LANCZOS)

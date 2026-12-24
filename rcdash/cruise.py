@@ -120,6 +120,7 @@ DOSSIER_ARGENT = os.environ.get("RCDASH_DONNEES") or os.path.expanduser("~/.loca
 # (arrêts au stand pas comptés : à affiner après une série mesurée)
 TOUR_KM = 2.98
 TOUR_S = 39.5
+MILE = 0.621371                # 1 km = 0,621371 mile
 KM_H_PISTE = TOUR_KM / TOUR_S * 3600
 # 22/12 : + 5 min d'arrêt au stand (demande de Vinz) par tranche de KM_ARRET km
 ARRET_MIN = 5
@@ -580,10 +581,34 @@ class Cruise:
                 prec["limite"] = lim
             lignes = [l.strip() for l in loc.splitlines() if l.strip()]
             if len(lignes) >= 2 and re.search(r"[A-Za-z]{3}", lignes[-1]):
-                lieu = re.sub(r"^[^A-Za-z]+", "", lignes[-1])
+                lieu = self._corriger_lieu(re.sub(r"^[^A-Za-z]+", "", lignes[-1]))
                 if prec.get("lieu") == lieu:
                     self.gps["lieu"] = (lieu, maintenant)
                 prec["lieu"] = lieu
+
+    # lettres que la lecture d'écran confond (« Dval Ring » pour « Oval Ring », 24/12)
+    CONFUSIONS = {"D": "O", "O": "D", "0": "O", "l": "I", "I": "l", "1": "l", "rn": "m", "m": "rn"}
+
+    def _corriger_lieu(self, lieu):
+        """Un lieu déjà vu souvent gagne contre une lecture qui n'en diffère que par une lettre confondue."""
+        vus = self.__dict__.setdefault("lieux_vus", {})
+        if lieu in vus and vus[lieu] >= 5:
+            vus[lieu] += 1
+            return lieu
+        for faux, vrai in self.CONFUSIONS.items():
+            debut = 0
+            while (i := lieu.find(faux, debut)) >= 0:
+                essai = lieu[:i] + vrai + lieu[i + len(faux):]
+                if vus.get(essai, 0) > vus.get(lieu, 0) + 2:
+                    vus[essai] += 1
+                    return essai
+                debut = i + 1
+        # « Dval » : en début de mot, un D suivi d'une consonne (sauf r, h, w, y) est un O mal lu
+        corrige = re.sub(r"\bD(?=[bcdfgjklmnpqstvxz])", "O", lieu)
+        if corrige != lieu and not vus.get(lieu):
+            lieu = corrige
+        vus[lieu] = vus.get(lieu, 0) + 1
+        return lieu
 
     def info_gps(self, cle, age=4):
         v = self.gps.get(cle)
@@ -673,7 +698,8 @@ class Cruise:
             d.text((x0, 102), etiquette, font=self.f_mini, fill=GRIS, anchor="lm")
             xp = x0 + max(104, int(d.textlength(etiquette, font=self.f_mini)) + 12)
             d.text((xp, 102), f"{pct} %", font=self.f_petit, fill=coul, anchor="lm")
-            d.text((x0 + 320, 102), f"{km:.1f} km".replace(".", ","), font=self.f_mini, fill=BLANC, anchor="rm")
+            d.text((x0 + 320, 102), (self._dist(km, True) + (" mi" if self._mi() else " km")).replace(".", ","),
+                   font=self.f_mini, fill=BLANC, anchor="rm")
             self._barre(d, x0, 122, 320, 12, pct / 100, coul)
         else:
             d.text((x0, 106), (self.serveur or "")[:22], font=self.f_petit, fill=GRIS, anchor="lm")
@@ -690,21 +716,24 @@ class Cruise:
             d.ellipse([ix - 3, iy - 13, ix + 13, iy + 3], fill=NOIR)
         limite = self.info_gps("limite", 10)
         trop_vite = limite is not None and vitesse > limite + 2
-        d.text((650, 205), f"{vitesse:.0f}", font=self.f_vitesse,
+        d.text((650, 205), f"{vitesse * (MILE if self._mi() else 1):.0f}", font=self.f_vitesse,
                fill=ROUGE if trop_vite else BLANC, anchor="rm")
         if limite is not None:
             # panneau de limitation (cercle rouge, fond blanc)
             px, py, pr = 720, 170, 42
             d.ellipse([px - pr, py - pr, px + pr, py + pr], fill=ROUGE)
             d.ellipse([px - pr + 9, py - pr + 9, px + pr - 9, py + pr - 9], fill=BLANC)
-            d.text((px, py + 1), str(limite), font=self.f_moyen if limite < 100 else self.f_petit,
+            lim_aff = round(limite * MILE / 5) * 5 if self._mi() else limite    # 120 km/h → 75 mph
+            d.text((px, py + 1), str(lim_aff), font=self.f_moyen if lim_aff < 100 else self.f_petit,
                    fill=NOIR, anchor="mm")
         lieu = self.info_gps("lieu", 10)
         if lieu:
             while lieu and d.textlength(lieu, font=self.f_mini) > 330:
                 lieu = lieu[:-1]
             d.text((322, 272), lieu, font=self.f_mini, fill=GRIS, anchor="lm")
-        d.text((662, 245), "km/h", font=self.f_petit, fill=GRIS, anchor="lm")
+        d.text((662, 245), "mph" if self._mi() else "km/h", font=self.f_petit, fill=GRIS, anchor="lm")
+        if getattr(self, "unite", "kmh") == "les_deux":
+            d.text((662, 274), f"{vitesse * MILE:.0f} mph", font=self.f_mini, fill=GRIS, anchor="lm")
         if og:
             rapport = og[1]
             txt = "R" if rapport == 0 else ("N" if rapport == 1 else str(rapport - 1))
@@ -726,11 +755,22 @@ class Cruise:
         # 24/12 : plus de CARBU ici (la barre d'essence est juste en dessous) ;
         # ODO de la voiture et TRAJET affichés tous les deux, sans alterner
         odo = self.valeur_barre("odo")
-        case(395, tr("ODO"), f"{odo:.1f}" if odo is not None else "--", BLANC if odo is not None else GRIS)
+        case(395, tr("ODO") + (" (mi)" if self._mi() else ""), self._dist(odo, True) if odo is not None else "--",
+             BLANC if odo is not None else GRIS)
         km = self.distance_m / 1000
-        case(560, tr("TRAJET"), f"{km:.1f}" if km < 100 else f"{km:.0f}")
+        case(560, tr("TRAJET") + (" (mi)" if self._mi() else ""), self._dist(km))
         minutes = int((maintenant - self.arrivee) / 60)
         case(715, tr("EN LIGNE"), f"{minutes // 60}h{minutes % 60:02d}")
+
+    # ---------- unités (v1.4.3) : "kmh", "mph" ou "les_deux" (vitesse en km/h + mph en petit) ----------
+
+    def _mi(self):
+        return getattr(self, "unite", "kmh") == "mph"
+
+    def _dist(self, km, toujours_decimale=False):
+        """Distance affichée dans l'unité choisie (km, ou miles en mode mph)."""
+        v = km * MILE if self._mi() else km
+        return f"{v:.1f}" if v < 100 or toujours_decimale else f"{v:.0f}"
 
     @staticmethod
     def _barre(d, x, y, larg, haut, part, coul):

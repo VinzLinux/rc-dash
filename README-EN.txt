@@ -96,3 +96,7 @@ WINDOWED LFS (v1.4.1)
 ---------------------
 LFS can be windowed or full screen: RC Dash finds the server bar (Cash, Distance, Bonus)
 and the Location box on the game screen by itself.
+
+UNITS (v1.4.3)
+--------------
+Right-click menu: speed in km/h, mph (distances in miles) or km/h + mph.

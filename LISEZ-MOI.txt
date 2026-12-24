@@ -94,3 +94,7 @@ LFS EN FENÊTRE (v1.4.1)
 -----------------------
 LFS peut être en fenêtre ou en plein écran : RC Dash retrouve tout seul la barre du serveur
 (Cash, Distance, Bonus) et le cadre Location sur l'écran du jeu.
+
+UNITÉS (v1.4.3)
+---------------
+Clic droit : vitesse en km/h, en mph (distances en miles) ou km/h + mph.

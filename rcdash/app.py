@@ -18,7 +18,7 @@ import threading
 import time
 
 WINDOWS = sys.platform == "win32"
-VERSION = "1.4.2"
+VERSION = "1.4.3"
 
 
 def dossier_programme():
@@ -75,13 +75,14 @@ DEFAUT = {
     "barre_zone": None,             # zones de lecture forcées [x, y, l, h] (None = calcul auto)
     "lieu_zone": None,
     "dossier_lfs": None,
-    "pages": ["cruise", "objectif", "sapin", "messages"],   # pages du dash (sapin : en décembre seulement)
+    "pages": ["cruise", "objectif", "sapin", "messages"],
+    "unite": "kmh",                  # vitesse : "kmh", "mph" ou "les_deux"   # pages du dash (sapin : en décembre seulement)
     "raccourci_page": "Ctrl+Alt+P",  # Windows : touche « page suivante » (Linux : rc-dash --page)            # dossier de LFS (choisi dans « Configurer LFS »)
 }
 
 ISS_GAME = 1
 ISF_LOCAL, ISF_MCI = 4, 32
-DL_SHIFT, DL_FULLBEAM, DL_HANDBRAKE = 1, 2, 4
+DL_SHIFT, DL_FULLBEAM, DL_HANDBRAKE, DL_PITSPEED = 1, 2, 4, 8
 DL_SIGNAL_L, DL_SIGNAL_R, DL_SIGNAL_ANY = 32, 64, 128
 DL_ENGINE, DL_FOG_REAR, DL_FOG_FRONT, DL_DIPPED, DL_SIDELIGHTS = 1 << 11, 1 << 12, 1 << 13, 1 << 14, 1 << 16
 
@@ -132,6 +133,7 @@ class Tableau:
                                            barre_zone=self.zone("barre"), lieu_zone=self.zone("lieu"))
         self.fonte = {}
         self.cruise.ecran_jeu = list(self.ecran)
+        self.cruise.unite = self.R.get("unite", "kmh")
         self.cruise.zones_auto = not (self.R.get("barre_zone") or self.R.get("lieu_zone"))
         self.cruise.points_page = False
         threading.Thread(target=self.boucle_insim, daemon=True).start()
@@ -158,6 +160,10 @@ class Tableau:
     def page_suivante(self):
         self.page = (self.page + 1) % len(self.pages_actives())
         self.page_depuis = time.monotonic()
+
+    def choisir_unite(self, unite):
+        self.R["unite"] = self.cruise.unite = unite
+        self.sauver()
 
     def basculer_page(self, nom):
         pages = list(self.R.get("pages") or ["cruise"])
@@ -635,6 +641,8 @@ class Tableau:
             t.add("F")
         if dispo & DL_ENGINE and montres & DL_ENGINE:
             t.add("E")
+        if montres & DL_PITSPEED:
+            t.add("L")                                      # limiteur des stands
         return t
 
     def regime(self, og):
@@ -725,8 +733,13 @@ class Tableau:
             n, rouge = self.regime(og)
             clig_rouge = int(maintenant / 0.062) % 2 == 0
             lw = (ecr_w - 16 - 14 * 4) / 15
+            pit = "L" in lettres                            # limiteur des stands : bleu / orange qui s'échangent
+            phase = int(maintenant / 0.25) % 2 == 1
             for i in range(15):
-                c = ("#f26722" if clig_rouge else "#1a1a1e") if rouge else (GULF[i] if i < n else "#1a1a1e")
+                if pit:
+                    c = "#f26722" if (i % 2 == 0) != phase else "#8dc8e8"
+                else:
+                    c = ("#f26722" if clig_rouge else "#1a1a1e") if rouge else (GULF[i] if i < n else "#1a1a1e")
                 lx = x0 + 8 + i * (lw + 4)
                 d.rounded_rectangle([S(lx), S(3), S(lx + lw), S(barre_h - 3)], radius=S(3), fill=c)
         # écran
@@ -759,10 +772,10 @@ class Tableau:
             d.text((S(x0 + ecr_w - 8), S(cy + carbu_h / 2)), texte, font=f,
                    fill=coul if carbu <= 20 else "#f0f0f0", anchor="rm")
             # colonnes de témoins
-            for cote, genres in ((0, "GCPBF"), (1, "DHRM")):
+            for cote, genres in ((0, "GCPBF"), (1, "DHRML")):
                 cx = 0 if cote == 0 else W - col
                 boite(cx, ey, col, ecr_h, 8, "#000000")
-                hauteur = len(genres) * 28 + (len(genres) - 1) * 6
+                hauteur = 5 * 28 + 4 * 6                    # même départ des 2 côtés : clignotants alignés
                 yy = ey + (ecr_h - hauteur) / 2
                 for g in genres:
                     s = symbole(g, g in lettres, S(28), interieur=(g == "M" and "E" in lettres), police=POLICE)
