@@ -18,7 +18,7 @@ import threading
 import time
 
 WINDOWS = sys.platform == "win32"
-VERSION = "1.4.1"
+VERSION = "1.4.2"
 
 
 def dossier_programme():

@@ -723,20 +723,14 @@ class Cruise:
             d.text((x, 306), titre, font=self.f_mini, fill=GRIS, anchor="mm")
             d.text((x, 338), valeur, font=self.f_moyen, fill=coul, anchor="mm")
 
+        # 24/12 : plus de CARBU ici (la barre d'essence est juste en dessous) ;
+        # ODO de la voiture et TRAJET affichés tous les deux, sans alterner
         odo = self.valeur_barre("odo")
-        if odo is not None:
-            case(395, tr("ODO"), f"{odo:.1f}")
-        else:
-            km = self.distance_m / 1000
-            case(395, tr("TRAJET"), f"{km:.1f}" if km < 100 else f"{km:.0f}")
+        case(395, tr("ODO"), f"{odo:.1f}" if odo is not None else "--", BLANC if odo is not None else GRIS)
+        km = self.distance_m / 1000
+        case(560, tr("TRAJET"), f"{km:.1f}" if km < 100 else f"{km:.0f}")
         minutes = int((maintenant - self.arrivee) / 60)
-        case(560, tr("EN LIGNE"), f"{minutes // 60}h{minutes % 60:02d}")
-        if og:
-            carbu = og[3] * 100
-            coul = ROUGE if carbu < 10 else (JAUNE if carbu < 20 else BLANC)
-            case(715, tr("CARBU"), f"{carbu:.0f}%", coul)
-        else:
-            case(715, tr("CARBU"), "--", GRIS)
+        case(715, tr("EN LIGNE"), f"{minutes // 60}h{minutes % 60:02d}")
 
     @staticmethod
     def _barre(d, x, y, larg, haut, part, coul):
