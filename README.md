@@ -3,7 +3,7 @@
 Dashboard overlay for **Live for Speed** on the **[RC] Reality Cruise** server (Windows and Linux).
 Tableau de bord par-dessus **Live for Speed** pour le serveur **[RC] Reality Cruise** (Windows et Linux).
 
-![RC Dash](capture.png)
+![RC Dash](capture-v1.4.png)
 
 ## ⬇️ Download / Télécharger
 
