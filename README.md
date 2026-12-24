@@ -23,9 +23,9 @@ rc-dash
 ## What it shows / Ce qu'il affiche
 
 - Total money (bank + cash), savings goal, current bonus (S / L, level, km), in-game time
-- Speed, gear, speed limit + location, ODO, time online, fuel
+- Speed (km/h, mph or both), gear, speed limit + location, car ODO, trip, time online
 - Rev bar, fuel gauge (flashes yellow below 5 %)
-- Warning lights: indicators, lights, fog lights, engine off / damaged, handbrake
+- Warning lights: indicators, lights, fog lights, engine off / damaged, handbrake, **pit limiter** (with rev LED animation)
 - Auto lights at night (in-game time), lights off when the engine stops
 - **Update notice** (v1.4.4): checks GitHub for a new version at start and every 6 h (only request: api.github.com, nothing sent; turn off with `"verifier_maj": false` in reglages.json)
 - **km/h, mph or both** (v1.4.3, right-click menu); pit limiter light + LED animation
