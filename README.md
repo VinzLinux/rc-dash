@@ -27,6 +27,7 @@ rc-dash
 - Rev bar, fuel gauge (flashes yellow below 5 %)
 - Warning lights: indicators, lights, fog lights, engine off / damaged, handbrake
 - Auto lights at night (in-game time), lights off when the engine stops
+- **Update notice** (v1.4.4): checks GitHub for a new version at start and every 6 h (only request: api.github.com, nothing sent; turn off with `"verifier_maj": false` in reglages.json)
 - **km/h, mph or both** (v1.4.3, right-click menu); pit limiter light + LED animation
 - LFS **windowed or full screen** (v1.4.1): the server bar and the Location box are found on screen automatically
 - **Pages** (v1.4): Cruise, Goal, **Christmas tree bonus** (December), Server messages; next page with a button:

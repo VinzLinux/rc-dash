@@ -79,7 +79,9 @@ def actions(t, f):
 
     verrou = tr("Verrouiller (les clics passent au jeu)   Ctrl+Alt+D") if WINDOWS \
         else tr("Verrouiller (les clics passent au jeu)")
+    maj = [(tr("Mise à jour %s disponible : ouvrir la page") % t.maj, t.ouvrir_page_maj, False), None] if t.maj else []
     return [
+        *maj,
         (verrou, f.basculer_verrou, R["verrouille"]),
         (tr("Plus grand"), lambda: f.changer_echelle(1.1), False),
         (tr("Plus petit"), lambda: f.changer_echelle(1 / 1.1), False),

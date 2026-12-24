@@ -98,3 +98,9 @@ LFS peut être en fenêtre ou en plein écran : RC Dash retrouve tout seul la ba
 UNITÉS (v1.4.3)
 ---------------
 Clic droit : vitesse en km/h, en mph (distances en miles) ou km/h + mph.
+
+MISE À JOUR (v1.4.4)
+--------------------
+RC Dash regarde sur GitHub s'il y a une nouvelle version au démarrage puis toutes les 6 h (rien n'est envoyé).
+Si oui : un message sur le dash et « Mise à jour disponible » en haut du clic droit.
+Pour couper : "verifier_maj": false dans reglages.json.

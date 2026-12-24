@@ -100,3 +100,9 @@ and the Location box on the game screen by itself.
 UNITS (v1.4.3)
 --------------
 Right-click menu: speed in km/h, mph (distances in miles) or km/h + mph.
+
+UPDATE NOTICE (v1.4.4)
+----------------------
+RC Dash checks GitHub for a new version at start and every 6 hours (nothing is sent).
+If there is one: a message on the dash and "Update available" at the top of the right-click menu.
+Turn it off: "verifier_maj": false in reglages.json.

@@ -9,6 +9,7 @@ Données de LFS : InSim (TCP, port 29999 par défaut) et OutGauge (UDP, port 300
 Argent, bonus, odo, limitation : lus à l'écran (barre du serveur RC) avec tesseract.
 """
 import json
+import re
 import math
 import os
 import socket
@@ -18,7 +19,7 @@ import threading
 import time
 
 WINDOWS = sys.platform == "win32"
-VERSION = "1.4.3"
+VERSION = "1.4.4"
 
 
 def dossier_programme():
@@ -76,7 +77,8 @@ DEFAUT = {
     "lieu_zone": None,
     "dossier_lfs": None,
     "pages": ["cruise", "objectif", "sapin", "messages"],
-    "unite": "kmh",                  # vitesse : "kmh", "mph" ou "les_deux"   # pages du dash (sapin : en décembre seulement)
+    "unite": "kmh",
+    "verifier_maj": True,            # regarde sur GitHub s'il y a une nouvelle version (au démarrage, puis toutes les 6 h)                  # vitesse : "kmh", "mph" ou "les_deux"   # pages du dash (sapin : en décembre seulement)
     "raccourci_page": "Ctrl+Alt+P",  # Windows : touche « page suivante » (Linux : rc-dash --page)            # dossier de LFS (choisi dans « Configurer LFS »)
 }
 
@@ -136,6 +138,9 @@ class Tableau:
         self.cruise.unite = self.R.get("unite", "kmh")
         self.cruise.zones_auto = not (self.R.get("barre_zone") or self.R.get("lieu_zone"))
         self.cruise.points_page = False
+        self.maj = None                 # nouvelle version trouvée sur GitHub (ex. "1.4.4")
+        self.maj_vue = 0.0
+        threading.Thread(target=self.boucle_maj, daemon=True).start()
         threading.Thread(target=self.boucle_insim, daemon=True).start()
         threading.Thread(target=self.boucle_outgauge, daemon=True).start()
 
@@ -149,6 +154,42 @@ class Tableau:
             os.replace(tmp, FICHIER_REGLAGES)
         except OSError:
             pass
+
+    # ---------- mise à jour ----------
+
+    PAGE_MAJ = "https://github.com/VinzLinux/rc-dash/releases/latest"
+
+    def boucle_maj(self):
+        """Au démarrage puis toutes les 6 h : dernière version publiée sur GitHub (seule requête faite :
+        api.github.com, sans aucune donnée envoyée). Désactivable : "verifier_maj": false."""
+        import urllib.request
+        time.sleep(15)
+        while True:
+            if self.R.get("verifier_maj", True):
+                try:
+                    req = urllib.request.Request(
+                        "https://api.github.com/repos/VinzLinux/rc-dash/releases/latest",
+                        headers={"User-Agent": "RC-Dash/" + VERSION, "Accept": "application/vnd.github+json"})
+                    with urllib.request.urlopen(req, timeout=10) as r:
+                        tag = json.load(r).get("tag_name", "").lstrip("vV")
+                    def num(v):
+                        return tuple(int(x) for x in re.findall(r"\d+", v)[:3])
+                    if tag and num(tag) > num(VERSION) and tag != self.maj:
+                        self.maj, self.maj_vue = tag, time.monotonic()
+                        print("mise à jour disponible :", tag, flush=True)
+                        if not WINDOWS:
+                            try:
+                                from .fenetre_gtk import notifier
+                                notifier(tr("Mise à jour %s disponible : clic droit sur le dash > Mise à jour") % tag)
+                            except Exception:
+                                pass
+                except Exception as e:
+                    print("vérification de mise à jour :", e, flush=True)
+            time.sleep(6 * 3600)
+
+    def ouvrir_page_maj(self):
+        import webbrowser
+        webbrowser.open(self.PAGE_MAJ)
 
     # ---------- pages ----------
 
@@ -771,6 +812,13 @@ class Tableau:
                                      S(cy + carbu_h - 3)], radius=S(3), fill=coul)
             d.text((S(x0 + ecr_w - 8), S(cy + carbu_h / 2)), texte, font=f,
                    fill=coul if carbu <= 20 else "#f0f0f0", anchor="rm")
+        # nouvelle version : 20 s à l'arrivée, puis tant que le dash est déverrouillé
+        if self.maj and (maintenant - self.maj_vue < 20 or not self.R["verrouille"]):
+            boite(x0, cy, ecr_w, carbu_h, 6, "#000000")
+            d.text((S(x0 + ecr_w / 2), S(cy + carbu_h / 2)),
+                   tr("Mise à jour %s disponible : clic droit > Mise à jour") % self.maj,
+                   font=self.police(S(10.5)), fill="#2fd0ff", anchor="mm")
+        if og:
             # colonnes de témoins
             for cote, genres in ((0, "GCPBF"), (1, "DHRML")):
                 cx = 0 if cote == 0 else W - col
