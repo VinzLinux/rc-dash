@@ -27,6 +27,10 @@ rc-dash
 - Rev bar, fuel gauge (flashes yellow below 5 %)
 - Warning lights: indicators, lights, fog lights, engine off / damaged, handbrake, **pit limiter** (with rev LED animation)
 - Auto lights at night (in-game time), lights off when the engine stops
+- **Reality Cruise API** (v1.5): money, distance, bonus and street come from the server's public API
+  ([rcruise.net](https://rcruise.net), every 10 s, with the admin's OK): always right, even with LFS windowed,
+  and no bank to type in. Screen reading stays as a backup and for the speed limit and ODO.
+  Only your LFS username is sent; turn off with `"api_rc": false` in reglages.json
 - **Update notice** (v1.4.4): checks GitHub for a new version at start and every 6 h (only request: api.github.com, nothing sent; turn off with `"verifier_maj": false` in reglages.json)
 - **km/h, mph or both** (v1.4.3, right-click menu); pit limiter light + LED animation
 - LFS **windowed or full screen** (v1.4.1): the server bar and the Location box are found on screen automatically
@@ -54,8 +58,9 @@ LFS must run **windowed or borderless fullscreen**. InSim (`/insim 29999`) and O
 
 ## How it works / Fonctionnement
 
-Plain local program, no online service: LFS data comes from InSim and OutGauge; money, bonus, ODO and
-speed limit are read from the server bar on screen with [Tesseract OCR](https://github.com/tesseract-ocr/tesseract).
+Local program: LFS data comes from InSim and OutGauge. Money, distance, bonus and street come from the
+Reality Cruise public API (v1.5); the speed limit and ODO (and everything else if the API can't be reached)
+are read from the server bar on screen with [Tesseract OCR](https://github.com/tesseract-ocr/tesseract).
 
 ## Build (from Linux, with Wine)
 

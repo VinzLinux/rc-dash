@@ -104,3 +104,11 @@ MISE À JOUR (v1.4.4)
 RC Dash regarde sur GitHub s'il y a une nouvelle version au démarrage puis toutes les 6 h (rien n'est envoyé).
 Si oui : un message sur le dash et « Mise à jour disponible » en haut du clic droit.
 Pour couper : "verifier_maj": false dans reglages.json.
+
+API REALITY CRUISE (v1.5)
+-------------------------
+L'argent (banque + poche), la distance, le bonus et la rue viennent de l'API publique du serveur
+(rcruise.net, toutes les 10 s, avec l'accord de l'admin) : toujours justes, même LFS en fenêtre,
+et plus besoin de taper la banque. La lecture d'écran reste en secours, et pour la limitation et l'ODO.
+Seul votre nom d'utilisateur LFS est envoyé (trouvé tout seul par InSim).
+Pour couper : "api_rc": false dans reglages.json. Nom forcé : "compte_lfs": "votre_nom".

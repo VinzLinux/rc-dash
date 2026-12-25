@@ -156,6 +156,12 @@ def sans_codes(texte):
     return re.sub(r"\^.", "", texte).strip()
 
 
+# API publique de rcruise.net (v1.5) : argent, distance, bonus et rue du joueur, sans lecture d'écran.
+# Rythme accordé par l'admin de Reality Cruise : une demande toutes les 10 s.
+API_URL = "https://rcruise.net/api/user-lookup.php?username="
+API_PERIODE = 10
+
+
 class Cruise:
     def __init__(self, police, police_chiffres, mots=("cruise",), portee_m=120,
                  barre_zone=(2160, 0, 1440, 24), gps_zone=None, lieu_zone=(1920, 555, 280, 65)):
@@ -183,8 +189,12 @@ class Cruise:
         # GPS du serveur : zone de l'écran (x, y, l, h Hyprland) recopiée ~5 fois/s
         self.gps = {}                           # dest, dist, fleche, limite, lieu -> (valeur, heure)
         threading.Thread(target=self._lire_gps, daemon=True).start()
+        self.compte = None                      # nom d'utilisateur LFS du joueur (IS_NCN), pour l'API
+        self.api_active = True
+        self.api_vu = 0.0                       # dernière réponse correcte de l'API
         self.reset()
         threading.Thread(target=self._lire_barre, daemon=True).start()
+        threading.Thread(target=self._lire_api, daemon=True).start()
 
     # ---------- données ----------
 
@@ -312,6 +322,77 @@ class Cruise:
         except OSError as e:
             print("poche cruise :", e, flush=True)
 
+    # ---------- API rcruise.net (v1.5) ----------
+
+    def api_ok(self):
+        return time.monotonic() - self.api_vu < 3 * API_PERIODE
+
+    def _lire_api(self):
+        """Toutes les 10 s sur le serveur : banque, poche, distance, bonus et rue depuis l'API
+        publique du serveur. La lecture d'écran reste en secours (et pour la limitation et l'ODO)."""
+        import urllib.parse
+        import urllib.request
+        erreur_dite = False
+        while True:
+            time.sleep(API_PERIODE)
+            if not (self.api_active and self.compte and self.actif()):
+                continue
+            try:
+                req = urllib.request.Request(API_URL + urllib.parse.quote(self.compte),
+                                             headers={"User-Agent": "RC-Dash"})
+                with urllib.request.urlopen(req, timeout=8) as r:
+                    u = json.load(r)["user"]
+            except Exception as e:
+                if not erreur_dite:
+                    print("API rcruise.net :", e, flush=True)
+                erreur_dite = True
+                continue
+            erreur_dite = False
+            if not isinstance(u, dict) or not u.get("online"):
+                continue
+            maintenant = time.monotonic()
+            if not self.api_ok():
+                print("API rcruise.net : OK (" + self.compte + ")", flush=True)
+            self.api_vu = maintenant
+            comptes = {c.get("name"): c.get("balance") for c in u.get("bank_accounts") or []
+                       if isinstance(c, dict)}
+            if isinstance(comptes.get("Wallet"), (int, float)):
+                val = int(comptes["Wallet"])
+                self.barre["cash"] = (val, maintenant)
+                self._ecrire_poche(val)
+            if isinstance(comptes.get("Regular Savings Account"), (int, float)):
+                self._banque_api(int(comptes["Regular Savings Account"]))
+            dist = (u.get("statistics") or {}).get("totaldistance")
+            if isinstance(dist, (int, float)) and dist > 0:
+                val = round(dist / 1000, 1)
+                self.barre["distance"] = (val, maintenant)
+                self._suivre_sapin(val)
+            od = u.get("online_data") or {}
+            bonus = self._bonus("Bonus: " + sans_codes(str(od.get("bonus") or "")))
+            if bonus:
+                _, pct, km, niveau = bonus
+                self.barre["bonus"] = (("L" if niveau else "S", pct, km, niveau), maintenant)
+            rue = str(od.get("street") or "").strip()
+            if rue:
+                # nom exact : sert de référence à la lecture d'écran (plus réactive, donc prioritaire)
+                vus = self.__dict__.setdefault("lieux_vus", {})
+                vus[rue] = max(vus.get(rue, 0), 5) + 5
+                self.api_rue = (rue, maintenant)
+
+    def _banque_api(self, val):
+        a = _lire_json("argent.json")
+        if a.get("banque") == val:
+            return
+        a["banque"] = val
+        a["date_banque"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+        try:
+            os.makedirs(DOSSIER_ARGENT, exist_ok=True)
+            with open(os.path.join(DOSSIER_ARGENT, "argent.json"), "w") as f:
+                f.write(json.dumps(a, ensure_ascii=False) + "\n")
+            self.argent_lu = (0.0, {}, {})
+        except OSError as e:
+            print("banque cruise :", e, flush=True)
+
     # ---------- LFS en fenêtre : retrouver la barre et le cadre « Location » dans l'image (v1.4.1) ----------
 
     def localiser(self):
@@ -435,6 +516,8 @@ class Cruise:
                 lu["bonus"] = bonus
             ratees = 0 if "cash" in lu else ratees + 1
             for cle, val in lu.items():
+                if self.api_ok() and cle in ("cash", "distance", "bonus"):
+                    continue          # l'API du serveur est plus sûre que la lecture d'écran
                 if self._confirme(cle, precedent.get(cle), val):
                     self.barre[cle] = (val, time.monotonic())
                     if cle == "cash":
@@ -612,7 +695,13 @@ class Cruise:
 
     def info_gps(self, cle, age=4):
         v = self.gps.get(cle)
-        return v[0] if v and time.monotonic() - v[1] < age else None
+        if v and time.monotonic() - v[1] < age:
+            return v[0]
+        if cle == "lieu":                  # lecture d'écran muette : la rue donnée par l'API
+            v = getattr(self, "api_rue", None)
+            if v and time.monotonic() - v[1] < 3 * API_PERIODE:
+                return v[0]
+        return None
 
     def valeur_barre(self, cle):
         v = self.barre.get(cle)

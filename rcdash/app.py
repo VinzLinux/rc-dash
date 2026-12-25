@@ -19,7 +19,7 @@ import threading
 import time
 
 WINDOWS = sys.platform == "win32"
-VERSION = "1.4.4"
+VERSION = "1.5.0"
 
 
 def dossier_programme():
@@ -78,6 +78,8 @@ DEFAUT = {
     "dossier_lfs": None,
     "pages": ["cruise", "objectif", "sapin", "messages"],
     "unite": "kmh",
+    "api_rc": True,                  # v1.5 : argent, distance, bonus et rue lus sur l'API de rcruise.net (toutes les 10 s)
+    "compte_lfs": None,              # nom d'utilisateur LFS forcé pour l'API (None = détecté via InSim)
     "verifier_maj": True,            # regarde sur GitHub s'il y a une nouvelle version (au démarrage, puis toutes les 6 h)                  # vitesse : "kmh", "mph" ou "les_deux"   # pages du dash (sapin : en décembre seulement)
     "raccourci_page": "Ctrl+Alt+P",  # Windows : touche « page suivante » (Linux : rc-dash --page)            # dossier de LFS (choisi dans « Configurer LFS »)
 }
@@ -136,6 +138,9 @@ class Tableau:
         self.fonte = {}
         self.cruise.ecran_jeu = list(self.ecran)
         self.cruise.unite = self.R.get("unite", "kmh")
+        self.comptes = {}                       # UCID -> nom d'utilisateur LFS (IS_NCN)
+        self.cruise.api_active = bool(self.R.get("api_rc", True))
+        self.cruise.compte = self.R.get("compte_lfs") or None
         self.cruise.zones_auto = not (self.R.get("barre_zone") or self.R.get("lieu_zone"))
         self.cruise.points_page = False
         self.maj = None                 # nouvelle version trouvée sur GitHub (ex. "1.4.4")
@@ -280,6 +285,7 @@ class Tableau:
                 s.sendall(paquet(1, isi, reqi=1))
                 s.sendall(bytes([1, 3, 2, 7]))      # TINY_SST : état
                 s.sendall(bytes([1, 3, 3, 14]))     # TINY_NPL : joueurs
+                s.sendall(bytes([1, 3, 5, 13]))     # TINY_NCN : connexions (nom d'utilisateur, pour l'API)
                 s.sendall(bytes([1, 3, 4, 10]))     # TINY_ISM : serveur
                 s.settimeout(1)
                 with self.verrou:
@@ -340,6 +346,14 @@ class Tableau:
                 except OSError:
                     pass
 
+    def choisir_compte(self):
+        """Nom d'utilisateur LFS du joueur local (API rcruise.net) : forcé dans la config, sinon
+        celui de la connexion de notre voiture (IS_NPL → UCID → IS_NCN)."""
+        compte = self.R.get("compte_lfs") or self.comptes.get(getattr(self, "ucid_local", None))
+        if compte and compte != self.cruise.compte:
+            self.cruise.compte = compte
+            print("compte LFS :", compte, flush=True)
+
     def lire_insim(self, s):
         tampon = b""
         while True:
@@ -384,10 +398,15 @@ class Tableau:
                         self.locaux.discard(p[3])
                     else:
                         self.locaux.add(p[3])
+                        self.ucid_local = p[4]              # notre connexion : son nom d'utilisateur sert à l'API
+                        self.choisir_compte()
                         # nom du joueur local : pour reconnaître SON bonus du sapin dans les messages
                         nom = moteur_cruise.sans_codes(p[8:32].split(b"\0")[0].decode("latin-1", "replace"))
                         if nom:
                             moteur_cruise.PSEUDO = nom.lower().replace(" ", "")
+                elif t == 18 and len(p) >= 28:              # IS_NCN : nom d'utilisateur de chaque connexion
+                    self.comptes[p[3]] = p[4:28].split(b"\0")[0].decode("latin-1", "replace").strip()
+                    self.choisir_compte()
                 elif t in (22, 23):                         # IS_PLP / IS_PLL
                     self.cruise.retirer(p[3])
                 elif t == 38:                               # IS_MCI

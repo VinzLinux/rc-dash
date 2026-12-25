@@ -106,3 +106,11 @@ UPDATE NOTICE (v1.4.4)
 RC Dash checks GitHub for a new version at start and every 6 hours (nothing is sent).
 If there is one: a message on the dash and "Update available" at the top of the right-click menu.
 Turn it off: "verifier_maj": false in reglages.json.
+
+REALITY CRUISE API (v1.5)
+-------------------------
+Money (bank + cash), distance, bonus and street come from the server's public API
+(rcruise.net, every 10 s, with the admin's OK): always right, even with LFS windowed,
+and no need to type in your bank. Screen reading stays as a backup, and for the speed limit and ODO.
+Only your LFS username is sent (found automatically through InSim).
+Turn it off: "api_rc": false in reglages.json. Force a name: "compte_lfs": "your_name".
